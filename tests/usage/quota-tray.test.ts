@@ -29,7 +29,7 @@ import { MAIN_CODEX_ACCOUNT_ID } from "../../src/codex/account-id";
 import { getAccountSet, saveCredential } from "../../src/oauth/store";
 import { clearAccountQuotaCache, setCachedProviderAccountQuotaForTests } from "../../src/providers/quota";
 import { recordClaudeSignedInIdentity } from "../../src/providers/claude-cli-usage-state";
-import { setProviderQuotaReportCache } from "../../src/providers/quota/report-cache";
+import { captureReportOwner, setProviderQuotaReportCache } from "../../src/providers/quota/report-cache";
 import { linkManagementReadAllowed } from "../../src/link/management-routes";
 import { runPassiveRead } from "../../src/lib/passive-read";
 import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
@@ -134,10 +134,10 @@ describe("ocx.quota-tray/1", () => {
       quota: { fiveHourPercent: 100, fiveHourResetAt: NOW + HOUR, weeklyPercent: 61, weeklyResetAt: NOW + 72 * HOUR, updatedAt: NOW - 30_000 },
     }));
     recordClaudeSignedInIdentity("c".repeat(64));
-    setProviderQuotaReportCache({ key: "fixture", ts: NOW, response: { generatedAt: NOW, reports: [{
+    const heldZai = {
       provider: "zai", label: "Z.ai", source: "fixture", updatedAt: NOW - 120_000,
       quota: { fiveHourPercent: 30, fiveHourResetAt: NOW + 2 * HOUR, weeklyPercent: 80, weeklyResetAt: NOW + 96 * HOUR, updatedAt: NOW - 120_000 },
-    }] } });
+    };
     const config = {
       port: 0, defaultProvider: "zai",
       providers: {
@@ -146,6 +146,8 @@ describe("ocx.quota-tray/1", () => {
         zai: { adapter: "openai-chat", baseUrl: "https://api.z.ai/v1", apiKey: "fixture-zai-key" },
       },
     } as OcxConfig;
+    captureReportOwner("zai", config.providers.zai!)(heldZai);
+    setProviderQuotaReportCache({ key: "fixture", ts: NOW, response: { generatedAt: NOW, reports: [heldZai] } });
     const result = await readQuotaTray(config, { now: () => NOW, claudeUsageStatePath: admissionPath });
     if (!result.ok) throw new Error(result.error);
     expect(result.refresh).toBeUndefined();

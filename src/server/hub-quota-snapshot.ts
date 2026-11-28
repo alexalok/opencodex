@@ -49,7 +49,7 @@ export const hubQuotaReaders: HubQuotaReaders = {
         if (account.hasCredential) {
           try {
             const result = await createResetCreditWhamClient(config, account.id).inspect();
-            resetCreditExpirations = result.available_count === 0 ? [] : result.credits.map(credit => credit.expires_at);
+            resetCreditExpirations = result.available_count === 0 ? [] : result.credits.flatMap(credit => credit.expires_at === null ? [] : [credit.expires_at]);
           } catch { /* Unknown remains null. Never expose upstream errors. */ }
         }
         return { ...account, resetCreditExpirations };

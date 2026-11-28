@@ -1,3 +1,4 @@
 {
+  "subagent-model-force-api.test.ts": "server",
   "server-search-admission.test.ts": "server"
 }

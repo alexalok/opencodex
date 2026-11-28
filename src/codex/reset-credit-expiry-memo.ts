@@ -35,7 +35,7 @@ const mainIdentityLive = (generation: number | undefined) =>
  */
 export function noteResetCreditInspect(
   accountId: string,
-  result: { credits: readonly { expires_at: string }[]; available_count?: number },
+  result: { credits: readonly { expires_at: string | null }[]; available_count?: number },
   now = Date.now(),
   mainIdentityGeneration?: number,
 ): void {
@@ -44,6 +44,7 @@ export function noteResetCreditInspect(
   if (main && !mainIdentityLive(mainIdentityGeneration)) return;
   let soonest: number | undefined;
   for (const credit of result.credits) {
+    if (!credit.expires_at) continue;
     const expires = Date.parse(credit.expires_at);
     if (Number.isFinite(expires) && expires > now && (soonest === undefined || expires < soonest)) soonest = expires;
   }

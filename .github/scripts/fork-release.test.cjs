@@ -48,7 +48,7 @@ function serviceEvidenceFixture(failure, kind = 'service', transformJobs = jobs 
  const branch='releases/v2.90.0', repo={id:1361227105,full_name:'alexalok/opencodex'}, calls=[];
  const run=(id,head_sha)=>({id,head_sha,head_branch:'dev',run_attempt:1,workflow_id:5,event:'workflow_dispatch',status:'completed',conclusion:'success',repository:repo,head_repository:repo,actor:{login:'alexalok',type:'User'},triggering_actor:{login:'alexalok',type:'User'}});
  const filename=kind==='ci'?'ci.yml':'service-lifecycle.yml';
- const policies=[{kind,version:1,files:{[`.github/workflows/${filename}`]:blob}}];
+ const policies=[{kind,version:1,...(kind==='ci'?{windowsShards:14}:{}),files:{[`.github/workflows/${filename}`]:blob}}];
  const read=path=>{
   calls.push(path);
   if(path==='repos/alexalok/opencodex')return repo;
@@ -165,7 +165,7 @@ test('fork platform profiles preserve the full roster unless macOS is explicitly
  }
  const required=requiredJobs('ci',candidate,'true');
  assert.equal(required.filter(name=>/^test \d/.test(name)).length,5);
- assert.equal(required.filter(name=>/^windows \d/.test(name)).length,11);
+ assert.equal(required.filter(name=>/^windows \d/.test(name)).length,14);
  assert.ok(required.includes('ci'));
  assert.deepEqual(requiredJobs('service',candidate,'true'),['validate source',`linux-systemd ${candidate}`,`windows-schtasks ${candidate}`]);
 });

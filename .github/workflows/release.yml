@@ -193,10 +193,7 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${JSON.stringify(matrix)}\n`);
           }
           NODE
-      # The same evidence gate verify-npm and publish repeat, answered before any runner packages.
-      # Run 42951296881 resolved its CI evidence here, packaged for minutes and only then failed in
-      # verify-npm because no service-lifecycle run existed for the source. Packaging cannot create
-      # that evidence, so a release that lacks it now fails in seconds with the dispatch command.
+      # Missing CI or service evidence must stop packaging (#42951296881).
       - name: Require source CI and service evidence before packaging
         env:
           GH_TOKEN: ${{ github.token }}
@@ -231,20 +228,7 @@ jobs:
           fi
 
 
-  # Every publication precondition the dispatch can already decide, checked before any runner
-  # starts packaging: channel and dist-tag, every version source, the tag, the GitHub release,
-  # npm and the global tag ordering (scripts/ci/release-preflight.sh).
-  #
-  # Run 35783865160 packaged 2.62.0 for nineteen minutes and then failed the ordering gate in
-  # `publish` on v2.63.0-preview.20260923. That tag already existed when the run's first job
-  # started: the workflow-level `release` concurrency group above is one constant slot for every
-  # ref, so the stable run had waited for the preview run to finish. The runs were serialised;
-  # the check was in the wrong place. Because of that shared slot, this job sees whatever the
-  # previous release run published.
-  #
-  # It is an early answer, not the final one. Tags, releases and registry state can still move
-  # while a run packages (a hand-pushed tag, a first local publish), so `publish` repeats every
-  # one of these checks immediately before `npm publish`.
+  # Check ordering before packaging and again immediately before publication (#35783865160).
   preflight:
     if: ${{ (github.repository != 'alexalok/opencodex' || ((github.actor == 'alexalok' || github.actor == 'jack-o-mania') && (github.triggering_actor == 'alexalok' || github.triggering_actor == 'jack-o-mania'))) }}
     name: release preflight
@@ -333,11 +317,7 @@ jobs:
           bun trusted-release-policy/scripts/release-version-sources.ts sync "$RELEASE_VERSION" --root .
           bun trusted-release-policy/scripts/release-version-sources.ts check "$RELEASE_VERSION" --root .
 
-      # Windows Authenticode signing through SignPath Foundation (#7207). Decided before the build, so
-      # a broken SignPath configuration fails in seconds instead of after the build. The rules
-      # (no token: skip; partial configuration: fail; test-signing: dry runs only) live in
-      # scripts/ci/windows-signing-plan.sh, where tests/ci-workflows/release-windows-signing.test.ts
-      # exercises them.
+      # Decide SignPath eligibility before building. See scripts/ci/windows-signing-plan.sh.
       - name: Decide Windows code signing
         id: windows-signing
         if: runner.os == 'Windows'
@@ -349,6 +329,14 @@ jobs:
           SIGNPATH_SIGNING_POLICY: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
           DRY_RUN: ${{ inputs.dry-run }}
         run: bash scripts/ci/windows-signing-plan.sh
+
+      # Start this leg's signing record as not signed (#7207). The step after the swap rewrites it; if that step never runs
+      # or fails, this record still exists, so the overwrite upload replaces any record an earlier attempt left.
+      - name: Start the Windows signing outcome as not signed
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: bash
+        run: bash scripts/ci/windows-signing-outcome.sh standalone "$RUNNER_TEMP/windows-signing-outcome"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile --os=${{ matrix.dependency_os }} --cpu=${{ matrix.dependency_cpu }}
@@ -429,6 +417,7 @@ jobs:
           output-artifact-directory: ${{ runner.temp }}/signpath-signed-ocx
 
       - name: Swap in the verified signed Windows binary
+        id: swap-ocx
         if: steps.windows-signing.outputs.mode == 'sign'
         continue-on-error: true
         shell: pwsh
@@ -442,7 +431,6 @@ jobs:
             -SignedDirectory (Join-Path $env:RUNNER_TEMP "signpath-signed-ocx") `
             -SubmitOutcome "$env:SIGNPATH_OUTCOME" `
             -Trust $env:SIGNING_TRUST
-
 
       - name: Archive standalone release
         shell: bash
@@ -467,6 +455,30 @@ jobs:
           if [[ "$RUNNER_OS" == "Windows" ]]; then sha256sum "ocx-${RELEASE_VERSION}-${STANDALONE_TARGET}.zip" > "ocx-${RELEASE_VERSION}-${STANDALONE_TARGET}.zip.sha256"
           else sha256sum "ocx-${RELEASE_VERSION}-${STANDALONE_TARGET}.tar.gz" > "ocx-${RELEASE_VERSION}-${STANDALONE_TARGET}.tar.gz.sha256"
           fi
+
+      # Bind each signing result to the exact MSI digest before generating release notes.
+      - name: Record the Windows signing outcome
+        if: always() && runner.os == 'Windows'
+        continue-on-error: true
+        shell: bash
+        env:
+          SIGNING_MODE: ${{ steps.windows-signing.outputs.mode }}
+          SIGNING_TRUST: ${{ steps.windows-signing.outputs.trust }}
+          SIGNED: ${{ steps.swap-ocx.outputs.signed }}
+          PACKAGED_FILE: dist/ocx-${{ needs.validate-dispatch.outputs.version }}-${{ matrix.target }}.zip
+        run: bash scripts/ci/windows-signing-outcome.sh standalone "$RUNNER_TEMP/windows-signing-outcome" "$PACKAGED_FILE"
+
+      - name: Upload the Windows signing outcome
+        if: always() && runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: windows-signing-outcome-standalone
+          path: ${{ runner.temp }}/windows-signing-outcome/standalone.json
+          if-no-files-found: error
+          retention-days: 7
+          # A re-run of this leg replaces its earlier record; if that upload fails, the stale record's digest no longer matches.
+          overwrite: true
 
       - name: Upload standalone release
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -541,6 +553,14 @@ jobs:
           SIGNPATH_SIGNING_POLICY: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
           DRY_RUN: ${{ inputs.dry-run }}
         run: bash scripts/ci/windows-signing-plan.sh
+
+      # Start this leg's signing record as not signed (#7207). The step after the swap rewrites it; if that step never runs
+      # or fails, this record still exists, so the overwrite upload replaces any record an earlier attempt left.
+      - name: Start the Windows signing outcome as not signed
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: bash
+        run: bash scripts/ci/windows-signing-outcome.sh desktop "$RUNNER_TEMP/windows-signing-outcome"
 
       # The desktop build takes its version from tauri.conf.json and Cargo.toml (the widget
       # plist inherits it), not from package.json or this input, while the updater manifest is
@@ -823,6 +843,7 @@ jobs:
       # same key before swapping both in; verify-release then checks that signature against the
       # final MSI and writes latest.json from it.
       - name: Swap in the verified signed Windows installer
+        id: swap-msi
         if: steps.windows-signing.outputs.mode == 'sign' && steps.windows-msi.outcome == 'success'
         continue-on-error: true
         shell: pwsh
@@ -908,6 +929,34 @@ jobs:
             args+=(--bundle-root "$DESKTOP_BUNDLE_ROOT")
           fi
           bun desktop/scripts/collect-release-assets.ts "${args[@]}"
+
+      # The release notes state whether this release's Windows files were actually signed (#7207). The record is written
+      # on every Windows run, signed or not, and only a release-trust plan whose verified swap succeeded records signed.
+      # It hashes the renamed MSI this leg publishes, and the notes trust it only for an asset with that digest, so a
+      # record an earlier attempt left behind never speaks for this attempt's MSI. Its artifact name matches neither
+      # standalone-* nor desktop-*, so it never becomes a release asset.
+      - name: Record the Windows signing outcome
+        if: always() && runner.os == 'Windows'
+        continue-on-error: true
+        shell: bash
+        env:
+          SIGNING_MODE: ${{ steps.windows-signing.outputs.mode }}
+          SIGNING_TRUST: ${{ steps.windows-signing.outputs.trust }}
+          SIGNED: ${{ steps.swap-msi.outputs.signed }}
+          PACKAGED_FILE: dist/release/OpenCodex-${{ needs.validate-dispatch.outputs.version }}-windows-x64.msi
+        run: bash scripts/ci/windows-signing-outcome.sh desktop "$RUNNER_TEMP/windows-signing-outcome" "$PACKAGED_FILE"
+
+      - name: Upload the Windows signing outcome
+        if: always() && runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: windows-signing-outcome-desktop
+          path: ${{ runner.temp }}/windows-signing-outcome/desktop.json
+          if-no-files-found: error
+          retention-days: 7
+          # A re-run of this leg replaces its earlier record; if that upload fails, the stale record's digest no longer matches.
+          overwrite: true
 
       # After the bundle exists, not before: a sweep that runs first passes by finding nothing.
       - name: Verify every Mach-O in the bundle carries the release identity
@@ -1201,11 +1250,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Pre-publication verification. Everything that will be published is checked
-  # here — expected platform set, every checksum, the updater signatures, and the
-  # manifest parse-back — and publication consumes this result rather than
-  # verifying after the fact. Runs on dry-run too: a dry run must prove the same
-  # chain a real release will rely on.
+  # Verify platform coverage, checksums, signatures and updater manifest, including dry runs.
   verify-release:
     if: ${{ (github.repository != 'alexalok/opencodex' || ((github.actor == 'alexalok' || github.actor == 'jack-o-mania') && (github.triggering_actor == 'alexalok' || github.triggering_actor == 'jack-o-mania'))) }}
     runs-on: ubuntu-latest
@@ -1468,7 +1513,8 @@ jobs:
           # assets and left the desktop updater without anything to download. The
           # release is therefore created as a draft and becomes public here, once the
           # verified bundle is attached. The only edit permitted is this flip — the
-          # notes still come from the validated notes file written at creation.
+          # notes come from the run's validated notes file, written at creation or,
+          # for a draft a resumed run reused, refreshed from that run's file.
           draft_state="$(gh release view "$release_tag" --json isDraft --jq .isDraft)"
           case "$draft_state" in
             true) gh release edit "$release_tag" --draft=false ;;
@@ -1479,15 +1525,7 @@ jobs:
             *) echo "unexpected draft state: $draft_state" >&2; exit 1 ;;
           esac
 
-  # One row per fact a release run can establish: the public GitHub release, the npm version read
-  # back from the registry, and the npm dist-tag. A green run used to read the same whichever of
-  # them were true, because the registry smoke continues to the GitHub release when its reads stay
-  # pending, which is the intended publishing behaviour. This job only reports; it never changes the
-  # run's result.
-  #
-  # A job of its own, not a step in attach-release: a failed publish skips attach-release entirely,
-  # and that is when the rows matter most. It reads with the job token at contents: read, so a draft
-  # release is invisible to it and reads as not public, which is the question the row answers.
+  # Report public release and registry outcomes even when publication or attachment fails.
   release-outcomes:
     name: release outcomes
     needs: [validate-dispatch, publish, attach-release]
@@ -1685,6 +1723,17 @@ jobs:
           if [ "${GITHUB_REPOSITORY:-}" = alexalok/opencodex ]; then fork_scope="--merged=$SOURCE_SHA"; fi
           git tag ${fork_scope:+"$fork_scope"} --list 'v*' | bun scripts/version-line.ts assert-releasable "$RELEASE_VERSION" ${allow:+"$allow"}
 
+      # What the Windows legs recorded about signing (#7207). A failed download leaves no records, and the notes then
+      # claim no signature (scripts/release-signing-footer.ts). A record counts only when its digest is the one the
+      # verified receipt (downloaded above) holds for that Windows asset.
+      - name: Download the Windows signing outcomes
+        continue-on-error: true
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: windows-signing-outcome-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/windows-signing-outcome
+
       - name: Build and validate release changelog
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1693,7 +1742,8 @@ jobs:
           set -euo pipefail
           notes_file="$GITHUB_WORKSPACE/.release-notes.md"
           bun scripts/build-release-changelog.ts --version "$RELEASE_VERSION" --dist-tag "$NPM_DIST_TAG" \
-            --repository "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --out "$notes_file"
+            --repository "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --out "$notes_file" \
+            --windows-signing-outcomes "$RUNNER_TEMP/windows-signing-outcome" --release-receipt verification/receipt.json
           test -s "$notes_file"
 
       - name: Require publication hold to be enabled
@@ -1922,6 +1972,15 @@ jobs:
           if gh release view "$release_tag" >/dev/null 2>&1; then
             if [ "$RESUME" = "true" ]; then
               echo "::notice::GitHub Release ${release_tag} already exists; reusing it for attachment"
+              # This run attaches its own verified bundle, and its Windows legs recorded their own signing outcome
+              # (#7207), so a reused draft takes this run's validated notes. A published release is immutable, and
+              # attach-release already requires its assets to match this run's digests.
+              reused_draft="$(gh release view "$release_tag" --json isDraft --jq .isDraft)"
+              case "$reused_draft" in
+                true) gh release edit "$release_tag" --notes-file "$notes_file" ;;
+                false) ;;
+                *) echo "::error::Unexpected draft state for ${release_tag}: ${reused_draft}"; exit 1 ;;
+              esac
             else
               echo "::error::GitHub Release ${release_tag} already exists; refusing to reuse it outside the resume path"
               exit 1
