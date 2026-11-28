@@ -49,6 +49,8 @@ Yerel Chat de üst sunucu çıktısını beklerken `stallTimeoutSec` kullanır. 
 
 Varsayılan `127.0.0.1` yalnızca loopback’e bağlanır. `0.0.0.0` gibi loopback dışı adreslerde model istekleri `config.apiKeys` içindeki istemci anahtarını veya ortak veri token’ını gerektirir. `/api/*` yönetim yolları loopback’te de ayrı `OPENCODEX_ADMIN_AUTH_TOKEN` ya da oluşturulan yönetici token’ını kullanır. Veri kimlik bilgileri yönetim erişimi sağlamaz; yönetici token’ını model istemcisine vermeyin.
 
+Hub istemcisinde (Remote Link dahil) servis kurulumu, onarımı ve güncellemesi sırasında `OPENCODEX_API_AUTH_TOKEN` kayıtlı bağlantı parmak iziyle uyuşmuyorsa, eşleşen mevcut `service-api-token` dosyası korunur ve değişkenin yok sayıldığı bildirilir. Eşleşen dosya yoksa işlem durur: hub anahtarını geri yükleyin veya yeniden bağlanın. Token değeri yazdırılmaz; standalone/hub önceliği değişmez.
+
 ```bash
 export OPENCODEX_API_AUTH_TOKEN="your-secret-token"
 ocx start

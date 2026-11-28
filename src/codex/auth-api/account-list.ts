@@ -40,6 +40,7 @@ import { nativeUserIdClaims } from "../reserve-availability";
 import { extractAccountIdClaims } from "../../oauth/chatgpt";
 import { codexUpstreamAccountKey } from "./account-identity";
 import { CODEX_MAIN_DUPLICATE_ACTION, configuredCodexMainDuplicate, getObservedMainCodexCollisionIdentity } from "../collision-identity";
+import { captureCodexQuotaIdentity } from "./quota-identity";
 
 export function quotaForPlan<T extends Omit<StoredAccountQuota, "updatedAt"> | StoredAccountQuota | null>(
   quota: T,
@@ -156,7 +157,8 @@ export function poolAccountDto(
   const duplicateMain = configuredCodexMainDuplicate(config, account.id);
   const record = storeRecord !== undefined ? storeRecord : readPoolRecordOnce(account.id);
   const weeklyQuotaConflicts = getAccountWeeklyQuotaConflicts(account.id, record);
-  return {
+  const generation = record?.generation;
+  return captureCodexQuotaIdentity({
     id: account.id,
     slotId: account.id,
     slotKind: "pool",
@@ -187,7 +189,7 @@ export function poolAccountDto(
     hasCredential,
     ...(quotaResult.quotaProbeSkipped ? { quotaProbeSkipped: true as const } : {}),
     ...oauthAccountHealthFields("codex", account.id, health),
-  };
+  }, account.email, () => readCodexAccountRecord(account.id)?.generation === generation);
 }
 
 export interface CodexAuthAccountDto {
@@ -480,7 +482,7 @@ export async function listCodexAuthAccountsSnapshot(
       ...oauthAccountHealthFields("codex", MAIN_CODEX_ACCOUNT_ID, mainHealth),
     };
     return {
-      accounts: [main, ...withQuota],
+      accounts: [captureCodexQuotaIdentity(main, mainInfo.email), ...withQuota],
       mainIdentityGeneration: mainSnapshotLive
         ? fetchedMainGeneration
         : captureMainAccountIdentityGeneration(),

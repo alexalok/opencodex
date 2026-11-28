@@ -39,6 +39,7 @@ export const RESPONSES_CORE_MODULES = [
   "core-combo-failure.ts",
   "core-auth.ts",
   "core-normalize.ts",
+  "auto-review-effort.ts",
   "core-combo.ts",
   // Reached from core.ts: the keepalive head a slow streaming combo selection commits (#8326).
   "combo-selection-keepalive.ts",

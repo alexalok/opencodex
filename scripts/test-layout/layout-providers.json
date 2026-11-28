@@ -1,4 +1,6 @@
 {
+  "provider-quota-traffic-refresh.test.ts": "providers",
+
   "resolved-model-policy-catalog-reuse.test.ts": "providers",
   "m365-copilot-security.test.ts": "providers",
   "m365-copilot-executor.test.ts": "providers",

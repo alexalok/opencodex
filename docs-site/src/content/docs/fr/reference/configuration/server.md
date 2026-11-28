@@ -47,6 +47,8 @@ Le Chat natif utilise aussi `stallTimeoutSec` pendant l’attente de la sortie a
 
 La liaison par défaut à `127.0.0.1` est limitée au bouclage. Hors bouclage, par exemple sur `0.0.0.0`, les requêtes de modèle exigent une clé client configurée dans `config.apiKeys` ou un token de données partagé. Les routes de gestion `/api/*` utilisent l’identifiant indépendant `OPENCODEX_ADMIN_AUTH_TOKEN` ou le token administrateur généré, y compris en bouclage. Un identifiant de données ne donne aucun accès de gestion ; ne donnez jamais le token administrateur à un client de modèle.
 
+Pour un client de hub (Remote Link inclus), l’installation, la réparation et la mise à jour ignorent `OPENCODEX_API_AUTH_TOKEN` avec un avertissement si son empreinte diffère de celle de la connexion et que le fichier `service-api-token` correspond. Sans fichier correspondant, elles s’arrêtent : restaurez la clé du hub ou reconnectez le client. Aucune valeur secrète n’est affichée ; la priorité standalone/hub reste inchangée.
+
 ```bash
 export OPENCODEX_API_AUTH_TOKEN="your-secret-token"
 ocx start
