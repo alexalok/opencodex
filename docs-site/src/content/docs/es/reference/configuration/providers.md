@@ -1348,3 +1348,5 @@ Las etiquetas de modelos nativos configuradas también se ofrecen mediante `GET 
 La pausa automática nunca reanuda por sí sola; un login explícito limpia la pausa que registró sobre la credencial sustituida. [`resume --if-healthy`](/es/reference/cli/providers-accounts/#resume-if-healthy) exige lectura nueva correcta. Una pausa manual permanece hasta reanudarla.
 
 Para un proveedor Ark Kimi Responses personalizado, `arkKimiResponsesModels` lista IDs exactos del modelo o endpoint que rechazan includes de salida cifrada y replay de razonamiento huérfano. Está sin definir por defecto; usa el ID de origen, no su alias visible.
+
+El selector global admite modelos GPT nativos. `autoReviewOverride.reasoningEffort` cambia el esfuerzo solo para la revisión de aprobación, identificada mediante `guardian` o `guardian_review`; también funciona cuando no se selecciona un modelo. No afecta a `/review` ni a las conversaciones normales.

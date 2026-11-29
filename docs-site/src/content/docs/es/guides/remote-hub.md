@@ -654,3 +654,19 @@ El contenedor ejecuta el proxy como PID 1. Una caída, OOM o fallo del nodo pued
 Los demás casos fallan con `Proxy ownership is unverified; startup refused`: un pod de reemplazo, un contenedor Compose recreado, el regreso de un pod tras reiniciar el nodo, otro nodo o un registro de una versión anterior. Confirma primero que ningún proceso siga sirviendo ese directorio y después aparta una sola vez los dos archivos de propiedad para reiniciar. Mantén un único escritor por volumen: un `Deployment` compartido debe usar `strategy: Recreate` o `maxSurge: 0`. No compartas estado entre procesos en un mismo espacio de red, sidecars, distribuciones WSL, clones de una instantánea de VM ni equipos con el mismo nombre. En Compose, `volume-nocopy` evita que Docker rellene un volumen vacío con el estado incluido en la imagen.
 
 - Si `ocx hub invite` informa `Minting a pairing code failed (origin-refused)`, reinicia con el comando que imprime el error y vuelve a invitar: el origen permitido en memoria puede preceder a un cambio reciente. `(rate-limited)` indica el límite de ocho códigos por minuto o de códigos sin usar; espera a que se usen o caduquen a los cinco minutos. `(rejected)` es otro rechazo.
+
+## Acceso de solo lectura a las cuotas
+
+`GET /v1/hub-quota` exige una clave de datos registrada en `X-OpenCodex-API-Key` con autorización explícita `allowQuotaRead: true`. Un token de administrador o de entorno no da acceso. Las claves nuevas no reciben este permiso. Usa `GET /api/keys` con credenciales administrativas para localizar el identificador y aplicar el cambio:
+
+```http
+PATCH /api/keys
+Content-Type: application/json
+X-OpenCodex-API-Key: <hub administrator credential>
+
+{"id":"<enrolled client key ID>","allowQuotaRead":true}
+```
+
+Conserva la credencial administrativa en el equipo del operador. Revoca el permiso con `"allowQuotaRead":false`. Solo se admite un booleano JSON en `apiKeys[i].allowQuotaRead`. La rotación conserva la autorización existente. La ruta admite únicamente GET sin parámetros y responde con `Cache-Control: no-store`. El ámbito `allowedProviders` restringe los pools; se rechaza un `allowedModels` no vacío porque las cuotas se calculan por cuenta.
+
+La respuesta incluye `generatedAt`, `providers.openai` y `providers.anthropic`, con `enabled`, `accounts` y un posible `error`. Devuelve identificadores opacos que cambian al reiniciar, alias acotados y valores desconocidos nulos. No divulga correos, destinos ni credenciales. El lector puede actualizar la caché de cuotas y el estado de autenticación, pero no canjea créditos ni modifica las cuentas. Límites: 128 cuentas por proveedor, 64 fechas por cuenta, 20 segundos de espera y 256 KiB. Los códigos 400, 401, 403, 404, 405 y 503 distinguen parámetros inválidos, credenciales, permisos, disponibilidad y método.
