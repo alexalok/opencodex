@@ -15,7 +15,8 @@ export const CHILD_JOB_RETENTION_COUNT = 32;
 /** The CLI's job validator keeps strings up to this length; a longer hint would make the whole document unreadable. */
 const HINT_MAX = 256;
 
-export interface ChildOpRequest { op: ChildOp; linkIds: readonly string[] | "all"; restart: ChildRestart; trigger: ChildTrigger }
+/** ignoreActivity (D8) is honoured only on a manual request; the route accepts it only with one link and a restart. */
+export interface ChildOpRequest { op: ChildOp; linkIds: readonly string[] | "all"; restart: ChildRestart; trigger: ChildTrigger; ignoreActivity?: true }
 export type SubmitRefusal = "link_not_found" | "link_not_home_initiated" | "link_operation_in_progress" | "no_eligible_links";
 export type SubmitResult = { ok: true; job: ChildJob } | { ok: false; code: SubmitRefusal; linkId: string | null };
 export interface ChildJobHold { jobId: string; op: ChildOp; state: "queued" | "running" }
@@ -32,6 +33,8 @@ export interface ChildOpsEngine {
    * multi-link item for the link ends busy, exactly as for a link a job holds. Synchronous, like submit.
    */
   reserve(linkId: string): (() => void) | null;
+  /** Resolves with a clone of the finished job, or null when the id is unknown or already pruned (wp5 scheduler). */
+  whenDone(jobId: string): Promise<ChildJob | null>;
   /** Resolves once no job of this engine is queued or running. Tests and shutdown only. */
   settled(): Promise<void>;
 }
@@ -69,6 +72,8 @@ export function createChildOpsEngine(options: ChildOpsEngineOptions = {}): Child
   const jobs = new Map<string, { job: ChildJob; env: ChildOpsEnv }>();
   const locks = new Map<string, string>();           // linkId -> jobId
   const idle = new Set<() => void>();
+  // A running job is never pruned (prune drops done jobs only), so every waiter is resolved by finishJob.
+  const waiters = new Map<string, Array<(job: ChildJob) => void>>();
   // One engine-wide FIFO: the bound is on SSH sessions from this Home, not per job.
   const pending: Array<{ job: ChildJob; item: ChildJobItem; env: ChildOpsEnv }> = [];
   let active = 0;
@@ -101,6 +106,8 @@ export function createChildOpsEngine(options: ChildOpsEngineOptions = {}): Child
     if (job.state === "done" || job.items.some(item => item.state === "queued" || item.state === "running")) return;
     job.state = "done";
     job.finishedAt = iso(env);
+    const resolvers = waiters.get(job.jobId);
+    if (resolvers) { waiters.delete(job.jobId); for (const resolve of resolvers) resolve(structuredClone(job)); }
     if (!running()) { for (const resolve of idle) resolve(); idle.clear(); }
   };
   const runItem = async (job: ChildJob, item: ChildJobItem, env: ChildOpsEnv): Promise<void> => {
@@ -156,7 +163,8 @@ export function createChildOpsEngine(options: ChildOpsEngineOptions = {}): Child
         if (only && locks.has(only.id)) return { ok: false, code: "link_operation_in_progress", linkId: only.id };
       }
       const job: ChildJob = { schema: CHILD_JOB_SCHEMA, jobId: newJobId(), op: request.op, trigger: request.trigger,
-        restart: request.restart, state: "queued", createdAt: iso(env), finishedAt: null,
+        restart: request.restart, ...(request.ignoreActivity === true && request.trigger === "manual" ? { ignoreActivity: true as const } : {}),
+        state: "queued", createdAt: iso(env), finishedAt: null,
         items: records.map(record => ({ linkId: record.id, alias: record.alias, state: "queued" as const, reason: null,
           startedAt: null, finishedAt: null })) };
       jobs.set(job.jobId, { job, env });
@@ -192,6 +200,16 @@ export function createChildOpsEngine(options: ChildOpsEngineOptions = {}): Child
         released = true;
         if (locks.get(linkId) === token) locks.delete(linkId);
       };
+    },
+    whenDone(jobId) {
+      const entry = jobs.get(jobId);
+      if (!entry) return Promise.resolve(null);
+      if (entry.job.state === "done") return Promise.resolve(structuredClone(entry.job));
+      return new Promise<ChildJob | null>(resolve => {
+        const list = waiters.get(jobId) ?? [];
+        list.push(resolve);
+        waiters.set(jobId, list);
+      });
     },
     settled() {
       if (!running()) return Promise.resolve();

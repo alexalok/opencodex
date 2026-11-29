@@ -505,7 +505,7 @@ test("every fork source guard caller has only its exact required token scopes", 
     "release.yml:validate-dispatch": { contents: "read", actions: "read", "pull-requests": "read" },
     "release.yml:fork-publish": { contents: "write", actions: "read", "pull-requests": "read" },
     "release.yml:preflight": { contents: "read", "pull-requests": "read" },
-    "release.yml:verify-npm": { contents: "read", actions: "read", "pull-requests": "read" },
+    "release.yml:verify-npm": { contents: "read", actions: "read" },
     "release.yml:publish": { contents: "write", actions: "read", "pull-requests": "read", "id-token": "write" },
     "service-lifecycle.yml:validate-source": { contents: "read", "pull-requests": "read" },
   };

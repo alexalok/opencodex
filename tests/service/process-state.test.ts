@@ -9,12 +9,14 @@ import {
   isOcxCommandLine,
   isLikelyOcxProcess,
   isOcxStartCommandLine,
+  readProcessCommandLine,
   ocxStartProcessCacheSizeForTests,
   parsePidFile,
   readPid,
   readRuntimePort,
   removePid,
   removeRuntimePort,
+  runtimeOwnerScope,
   setOcxStartProcessCacheForTests,
   setProcessCommandLineExecForTests,
   setProcessCommandLineNativeForTests,
@@ -148,6 +150,24 @@ describe("proxy process-state ownership", () => {
     });
     expect(isLikelyOcxProcess(4242)).toBe(true);
     expect(calls).toEqual([trustedWmic, trustedPowerShell, trustedPowerShell]);
+  });
+
+  test("Windows command-line fallbacks share the caller's remaining budget", () => {
+    const trustedSystem32 = join(testDir, "trusted", "System32");
+    const powershell = join(trustedSystem32, "WindowsPowerShell", "v1.0", "powershell.exe");
+    mkdirSync(dirname(powershell), { recursive: true });
+    writeFileSync(powershell, "", { mode: 0o755 });
+    setProcessCommandLinePlatformForTests("win32");
+    setTrustedWindowsSystemDirectoryResolverForTests(() => trustedSystem32);
+    let remainingMs = 3_100;
+    const timeouts: number[] = [];
+    setProcessCommandLineExecForTests((_executable, _args, options) => {
+      timeouts.push(options.timeout);
+      remainingMs -= options.timeout;
+      throw new Error("probe timed out");
+    });
+    expect(readProcessCommandLine(4242, () => remainingMs)).toBeUndefined();
+    expect(timeouts).toEqual([3_000, 100]);
   });
 
   test("a native Windows command-line read verifies the runtime when the CIM probe overruns", () => {
@@ -391,6 +411,20 @@ describe("proxy process-state ownership", () => {
     expect(readRuntimePort()).toEqual({ pid: 1234, port: 58195, hostname: "0.0.0.0", attestationSecret });
     expect(readRuntimePort(1234)).toEqual({ pid: 1234, port: 58195, hostname: "0.0.0.0", attestationSecret });
     expect(readRuntimePort(9999)).toBeNull();
+  });
+
+  // #8552: the scope says where the OWNER runs, so only the owner may stamp it.
+  test("a runtime record this process writes for itself carries its owner scope; one for another PID keeps its own", () => {
+    const scope = runtimeOwnerScope();
+    expect(scope.host).toMatch(/^[0-9a-f]{32}$/);
+    expect(runtimeOwnerScope()).toBe(scope);
+    if (process.platform !== "linux") expect(scope).toEqual({ host: scope.host });
+    writeRuntimePort({ pid: process.pid, port: 58195 });
+    expect(readRuntimePort()?.ownerScope).toEqual(scope);
+    writeRuntimePort({ pid: 1234, port: 58195, ownerScope: { host: "kept-as-written" } });
+    expect(readRuntimePort()?.ownerScope).toEqual({ host: "kept-as-written" });
+    writeRuntimePort({ pid: 1234, port: 58195 });
+    expect(readRuntimePort()?.ownerScope).toBeUndefined();
   });
 
   test("runtime port removal preserves newer pid state", () => {
