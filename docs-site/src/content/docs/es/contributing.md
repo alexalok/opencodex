@@ -3,6 +3,8 @@ title: "Cómo contribuir"
 description: "Desarrolla opencodex: entorno, estructura, convenciones y pasos para añadir proveedores o adaptadores."
 ---
 
+Para `alexalok/opencodex`, sigue el [flujo del fork](https://github.com/alexalok/opencodex/blob/dev/AGENTS.md#git-workflow-for-alexalokopencodex): abre las PR contra `dev` o dirige los backports a `releases/vX.Y.Z`. No clones ni crees `main`. Las instrucciones de contribución y promoción que siguen corresponden a `lidge-jun/opencodex`.
+
 <a id="setup"></a>
 
 ## Preparar el entorno
@@ -185,3 +187,14 @@ Usa una de las disposiciones versionadas: `passthrough`, `translated`, `degraded
 ## Verificar antes de dar el trabajo por terminado
 
 Sigue la política de pruebas anterior. Ejecuta `bun run typecheck` para cambios de tipos y los checks exigidos por la superficie afectada. Informa de comandos, resultados y cobertura pendiente; afirma únicamente las validaciones completadas.
+
+
+## Fuente de publicación y revisión externa del fork
+
+En `alexalok/opencodex`, el propietario `alexalok` y su colaborador autorizado `jack-o-mania` pueden integrar cambios, iniciar la validación y publicar versiones. Ejecuta la revisión de confianza de `release.yml` desde `dev` con `release-branch`, el SHA exacto en `expected-sha` y `version`. El código debe proceder del extremo actual de `releases/vX.Y.Z` y de una PR ya integrada en esa rama. El entorno de ejecución nunca procede de `dev`. Cada backport incrementa la revisión del paquete y mantiene sincronizadas las versiones registradas en la rama.
+
+Elige la versión estable más alta publicada hace al menos 168 horas según la fecha posterior entre GitHub y npm. Registra la base y la justificación individual de los backports. El fork solo publica en GitHub, con binarios y paquetes de escritorio verificados. No publica en npm ni cambia sus etiquetas. La comprobación de orden considera los ancestros de la fuente. Se prohíben las etiquetas duplicadas. La etiqueta `latest` de npm no limita la versión del fork.
+
+Ejecuta `ci.yml` manualmente con `lane=all` desde el commit integrado. La evidencia debe corresponder a las huellas de las políticas revisadas. Para los servicios, inicia la validación desde `dev` con el mismo SHA y la misma `release-branch`. Con `OCX_DISABLE_MACOS_CI=true` se omiten las pruebas y los paquetes de macOS incluso en ejecuciones manuales; siguen siendo obligatorios los de Linux y Windows, las sumas de comprobación y las firmas. Sin esta opción la validación manual abarca las tres plataformas.
+
+Codex Security Cloud realiza la revisión externa. Antes de integrar cambios, registra la referencia y el SHA revisado y resuelve los hallazgos aplicables. Si la publicación deja una etiqueta o un borrador parcial, corresponde al operador recuperarla. No se permite reanudarla hasta disponer de una política de procedencia revisada. El flujo omite todas las tareas de npm y solo publica tras verificar los artefactos.

@@ -1109,7 +1109,6 @@ jobs:
     needs: [validate-dispatch, package-npm]
     runs-on: ubuntu-latest
     permissions:
-      pull-requests: read
       contents: read
       actions: read
     outputs:
