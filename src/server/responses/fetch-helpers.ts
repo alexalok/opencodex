@@ -24,6 +24,7 @@ import { withUpstreamHttpVersion } from "../../lib/upstream-http-version";
 import { providerTlsFetch } from "../../lib/provider-tls-profile";
 import { inheritPassiveKeyProof, markPassiveKeyTransparent } from "../../lib/passive-key-fetch-proof";
 import type { CodexWsQuotaObserver } from "./codex-ws-metadata";
+import { needsDirectInferencePin, pinInferenceRequest } from "../../lib/pinned-inference-request";
 import { configuredOutboundFetch } from "../../lib/proxy-env";
 import { hasUpstreamRewriters, isLoopbackUrl, rewriteUpstream } from "../../plugins/upstream-hooks";
 import {
@@ -197,6 +198,7 @@ export function sendWithConnectionPolicy(
   rawInput: Parameters<typeof globalThis.fetch>[0],
   init?: RequestInit,
   egress?: ProviderEgressBinding,
+  pinProvider?: OcxProviderConfig,
 ): Promise<Response> {
   let input = rawInput;
   let headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
@@ -275,16 +277,23 @@ export function sendWithConnectionPolicy(
     ...(decide || redirectedToLoopback ? { [EGRESS_DECIDED]: true } : {}),
     ...{ [UPSTREAM_REWRITTEN]: true },
   };
-  assertSendAdmission();
-  (init as Record<symbol, ((destination: string, headers: Headers) => void) | undefined> | undefined)?.[PHYSICAL_SEND_GUARD]?.(target, headers);
-  // Final headers, after plugin rewrites: an upstream can only echo what it received here, so the
-  // request log refuses any diagnostic that repeats one of these values (see request-log-terminal-status).
-  outboundCredentials().remember(headers);
-  const signal = sendInit.signal ?? (input instanceof Request ? input.signal : undefined);
-  if (signal?.aborted) return Promise.reject(signal.reason);
-  (init as Record<symbol, ((body: BodyInit | null | undefined) => void) | undefined> | undefined)?.[PHYSICAL_DISPATCH]?.(body);
-  (init as Record<symbol, ((destination: string, headers: Headers) => void) | undefined> | undefined)?.[PHYSICAL_SEND_OBSERVER]?.(target, headers);
-  return physicalFetch(input, sendInit);
+  const send = (destination: typeof input, transportInit: RequestInit) => {
+    assertSendAdmission();
+    (init as Record<symbol, ((destination: string, headers: Headers) => void) | undefined> | undefined)?.[PHYSICAL_SEND_GUARD]?.(target, headers);
+    // Final headers, after plugin rewrites: an upstream can only echo what it received here, so the
+    // request log refuses any diagnostic that repeats one of these values (see request-log-terminal-status).
+    outboundCredentials().remember(headers);
+    const signal = sendInit.signal ?? (input instanceof Request ? input.signal : undefined);
+    if (signal?.aborted) return Promise.reject(signal.reason);
+    (init as Record<symbol, ((body: BodyInit | null | undefined) => void) | undefined> | undefined)?.[PHYSICAL_DISPATCH]?.(body);
+    (init as Record<symbol, ((destination: string, headers: Headers) => void) | undefined> | undefined)?.[PHYSICAL_SEND_OBSERVER]?.(target, headers);
+    return physicalFetch(destination, transportInit);
+  };
+  if (pinProvider && egress && needsDirectInferencePin(new URL(target), sendInit, egress.providerName)) {
+    return pinInferenceRequest(input, sendInit, egress.providerName, pinProvider)
+      .then(pinned => send(pinned.input, pinned.init));
+  }
+  return send(input, sendInit);
 }
 
 interface CodexWsExecutor { provider: OcxProviderConfig; http: typeof globalThis.fetch }
@@ -414,7 +423,7 @@ export function providerFetch(
   // that decided for itself has already marked the init and this pass defers to that decision.
   const dispatch = markEgressTransparentExecutor(Object.assign(
     (input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) =>
-      sendWithConnectionPolicy(transport, input, init, egressBinding),
+      sendWithConnectionPolicy(transport, input, init, egressBinding, transport === configuredFetch ? provider : undefined),
     { preconnect },
   ) as typeof globalThis.fetch);
   inheritPassiveKeyProof(dispatch, transport);

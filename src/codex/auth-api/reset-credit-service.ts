@@ -21,6 +21,7 @@ import { fetchMainAccountInfoAttempt } from "./main-account-probe";
 import type { MainResetQuotaProof } from "./main-account-probe";
 import { currentQuotaDispatchSequence, fetchPoolAccountQuota } from "./pool-quota-probe";
 import { getRuntimeConfig, configuredPoolAccount } from "./runtime-config";
+import { noteResetCreditInspect } from "../reset-credit-expiry-memo";
 
 interface ResetCreditAuth {
   isMain: boolean;
@@ -140,7 +141,7 @@ function safeResetCreditConsumeDto(input: unknown): { code: string } {
  * Throws on any auth or upstream failure; the caller treats a throw on consume as ambiguous.
  */
 export function createResetCreditWhamClient(config: OcxConfig, accountId: string): {
-  inspect: () => Promise<{ credits: { granted_at: string; expires_at: string | null }[] }>;
+  inspect: () => Promise<{ credits: { granted_at: string; expires_at: string | null }[]; available_count?: number }>;
   consume: (redeemRequestId: string) => Promise<{ code: string }>;
 } {
   const run = async <T>(operation: (auth: ResetCreditAuth) => Promise<T>): Promise<T> => {
@@ -157,11 +158,13 @@ export function createResetCreditWhamClient(config: OcxConfig, accountId: string
       if (!resp.ok) { await resp.body?.cancel().catch(() => {}); throw new Error(`upstream ${resp.status}`); }
       const parsed = await readResetCreditJson(resp, AbortSignal.timeout(8000));
       if (!parsed.ok) throw new Error("invalid upstream reset-credit response");
+      const credits = safeResetCreditsDto(parsed.value);
+      noteResetCreditInspect(accountId, credits, Date.now(), auth.mainProof?.writer.identityGeneration);
       // Every row reaches the redeemer, not just the display DTO's: it never plans a non-expiring
       // or undated row, but must see each one to know it could be consumed ahead of the credit it
       // protects. A row without a usable grant time is passed on as "" (unorderable).
       const raw = (parsed.value as { credits?: unknown } | null)?.credits;
-      return { credits: (Array.isArray(raw) ? raw : []).map(row => {
+      return { available_count: credits.available_count, credits: (Array.isArray(raw) ? raw : []).map(row => {
         const credit = typeof row === "object" && row !== null ? row as Record<string, unknown> : {};
         return {
           granted_at: typeof credit.granted_at === "string" ? credit.granted_at : "",
@@ -330,7 +333,9 @@ export async function inspectResetCredits(config: OcxConfig, accountId: string, 
       if (!parsed.ok) {
         return jsonResponse({ error: "Invalid upstream reset-credit response" }, 502);
       }
-      return jsonResponse(safeResetCreditsDto(parsed.value));
+      const credits = safeResetCreditsDto(parsed.value);
+      noteResetCreditInspect(accountId, credits, Date.now(), auth.mainProof?.writer.identityGeneration);
+      return jsonResponse(credits);
     } finally {
       detachBodyAbort();
       linkedSignal.cleanup();

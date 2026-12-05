@@ -433,6 +433,11 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         });
       }
 
+      if (url.pathname === "/v1/hub-quota") {
+        const { handleHubQuota } = await import("../hub-quota");
+        return withCors(await handleHubQuota(req, config, undefined, policy), req, policy);
+      }
+
       // An OCX-only executor exchanges one short-lived pairing code for a device-scoped
       // token. This is intentionally outside /api: management auth belongs to the browser
       // that created the grant, while the new device owns only that one-time code.
@@ -777,7 +782,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
           return withCors(formatErrorResponse(403, "origin_rejected", "cross-origin data-plane request blocked"), req, policy);
         }
         const { serializePersistedCatalog, persistedCodexVersion, MAX_REMOTE_CATALOG_BYTES } = await import("../catalog-download");
-        const serialized = await serializePersistedCatalog();
+        const serialized = await serializePersistedCatalog(config);
         if (serialized.body === null) {
           // Built directly rather than through formatErrorResponse: that helper derives
           // `code` from the status and message via classifyError, and these two need stable,
