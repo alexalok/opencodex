@@ -1,3 +1,4 @@
+import { formatCommand, manualSourceCommand } from "./command-display";
 import { forkRelease, forkReleaseUrl } from "../lib/package-version";
 import { guardedRun, guardedSpawnSync, materializeMutationData } from "./mutation-guard.mjs";
 import type { ChildProcess } from "node:child_process";
@@ -217,14 +218,6 @@ function packageLauncherPath(): string {
   const live = fromMeta.replace(/[\\/]@bitkyc08[\\/]\.opencodex-[^\\/]+/i, `${sep}@bitkyc08${sep}opencodex`);
   if (live !== fromMeta && existsSync(live)) return live;
   return fromMeta;
-}
-
-function formatCommand(bin: string, args: string[]): string {
-  return `${bin} ${args.join(" ")}`;
-}
-
-function manualSourceCommand(): string {
-  return "git pull && bun install && bun run build:gui";
 }
 
 export function normalizeUpdateChannel(raw: string | null | undefined, current = currentVersion()): Channel {
