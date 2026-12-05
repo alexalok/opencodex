@@ -546,7 +546,7 @@ export interface OcxClientConnectionConfig {
 
 export interface OcxConfig extends OcxLinkHomeConfig, CodexAccountLoginConfig {
   /** Experimental macOS app-server stdout shim; absent or false disables it. */
-  chatgptDesktop?: { appServerShim?: boolean };
+  chatgptDesktop?: { appServerShim?: boolean; spendCredits?: boolean };
   port: number;
   /** Runtime topology role. Absence preserves the historical standalone behavior. */
   runtimeRole?: OcxRuntimeRole;
@@ -873,6 +873,8 @@ export interface OcxConfig extends OcxLinkHomeConfig, CodexAccountLoginConfig {
   subagentEffortCap?: string;
   /** Global model effort overrides, after provider model/wide pins; none means omission. */
   modelPinnedEfforts?: Record<string, string>;
+  /** Optional summary instructions for proxy-generated compaction only (manual and automatic). */
+  compactionAdditionalInstructions?: string;
   compactionRouting?: {
     model: string;
     /** Incoming model allowlist: exact selectors or provider/*; omitted means all models. */
@@ -892,8 +894,11 @@ export interface OcxConfig extends OcxLinkHomeConfig, CodexAccountLoginConfig {
   /** Per-root fan-out ceilings (src/lib/workflow-budget.ts); omitted fields keep 8 / 256 / 64. */
   workflowBudget?: { maxConcurrentChildren?: number; maxPhysicalSends?: number; maxDistinctChildren?: number };
   routedCatalogDefaults?: import("./routed-catalog-defaults").OcxRoutedCatalogDefaultsConfig; // #6872; provider/model declarations win
-  /** Explicit opt-in; resumes Observe only using an existing trusted certificate and endpoints. */
-  desktopCompatibility?: { startOnProxyStart: boolean };
+  /**
+   * Explicit opt-in; resumes Observe using an existing trusted certificate and endpoints.
+   * `routedProviderUnlock` then corrects the Desktop usage gate while another provider has usage.
+   */
+  desktopCompatibility?: { startOnProxyStart: boolean; routedProviderUnlock?: boolean };
   /**
    * Destination model for Codex's own memory pipeline, per phase
    * (src/server/responses/memory-models.ts).
@@ -952,6 +957,12 @@ export interface OcxConfig extends OcxLinkHomeConfig, CodexAccountLoginConfig {
    model?: string;
    /** Optional override of intercepted source-model prefixes (default: gpt-6-luna, gpt-5.6-luna). */
    sourceModels?: string[];
+   /**
+    * Optional map from provider id to helper model (#9096). When set, an intercepted helper call
+    * goes to the model mapped to the provider its conversation's last ordinary turn was routed to.
+    * Unknown conversations, unmapped providers and unavailable mapped models keep `model`.
+    */
+   followConversation?: Record<string, string>;
  };
   /**
    * Global approval reviewer settings. An enabled model stamps unowned catalog rows,
@@ -1392,6 +1403,11 @@ export interface OcxConfig extends OcxLinkHomeConfig, CodexAccountLoginConfig {
    * and every other destination are unchanged. Compression runs synchronously on the event loop.
    */
   upstreamRequestCompression?: "off" | "gzip" | "zstd";
+  /**
+   * Answer an ambiguous reset this proxy refuses to replay with a retryable 502 instead of 429.
+   * Codex retries 5xx but never 429; enabling this accepts a possible duplicate inference.
+   */
+  replayRefusalRetryable?: boolean;
   /** Optional lossy shortening of historical native Codex images/tool text. */
   upstreamHistorySlim?: "off" | "codex";
   /**

@@ -26,7 +26,8 @@
     "assets/sponsors/orcarouter.png",
     "assets/sponsors/tokenlab-light.png",
     "assets/sponsors/tokenlab-dark.png",
-    "assets/sponsors/runapi.png",
+    "assets/sponsors/runapi-light.svg",
+    "assets/sponsors/runapi-dark.svg",
     "README.md",
     "SPONSORS.md",
     "AGENTS_INSTALL.md",
@@ -104,6 +105,7 @@
   "overrides": {
     "@hono/node-server": "2.1.11",
     "body-parser": "2.4.0",
+    "cross-spawn": "^7.1.2",
     "fast-uri": "^3.1.9",
     "hono": "4.13.23",
     "ip-address": "^10.7.4",

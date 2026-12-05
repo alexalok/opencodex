@@ -1953,7 +1953,7 @@ export default function Models({ apiBase, restartEpoch = 0, connected = false, c
           <Switch on={aliases.defaults.global} onClick={() => void setDefaultAliases(!aliases.defaults.global)} label={t("models.useDefaultAliasesGlobal")} />
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowAliases(value => !value)}>{t("models.aliases")}</button>
         </SettingsRow>
-        <ShadowCallSettingsRow shadowCall={shadowCall} saving={shadowCallSaving} modelOptions={shadowCallOptions} onSave={patch => void saveShadowCall(patch)} />
+        <ShadowCallSettingsRow shadowCall={shadowCall} saving={shadowCallSaving} modelOptions={shadowCallOptions} followModels={models} followModelOptions={shadowModelOptions} onSave={patch => void saveShadowCall(patch)} />
 
         <AutoReviewControls data={autoReview} saving={autoReviewSaving} options={autoReviewOptions} save={saveAutoReview} t={t} />
 

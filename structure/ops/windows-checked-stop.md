@@ -39,8 +39,9 @@ tokens first, then other wrapper images, unreadable images, and command lines co
 1.5 s including enumeration and prioritization, with a 1 s operation timeout on each owner or refresh
 call. Owner reads and refreshes also stop at the snapshot timeout minus 2 s, measured from
 the helper process's start. A complete framed table is emitted before optional owner enrichment, so a timeout during
-enrichment retains the original rows with unknown owners. A complete enriched frame supersedes
-that baseline. Owner evidence arriving at or after either cutoff is discarded.
+enrichment retains the original rows with unknown owners. If the helper fails before a usable
+table arrives, the checked stop reports the original failure even if the frame header arrived.
+A complete enriched frame supersedes the baseline. Owner evidence arriving at or after either cutoff is discarded.
 Owner verification requires a successful `GetOwnerSid`,
 valid local/domain or Entra ID SIDs, and a fresh CIM read reporting the original creation time.
 Matching SIDs prove the current account. Different supported SIDs prove a foreign account.
@@ -60,7 +61,7 @@ from the trusted system directory.
 
 `src/service/windows-stop-binding.ts` decides, as a pure function over a snapshot, which processes
 may be terminated. A process is bound only when its image is `wscript.exe`, `cscript.exe` or
-`cmd.exe`; its command line carries this home's launcher VBS or service script path as a complete
+`cmd.exe`; its command line carries this home's VBS launcher, JScript launcher, or service script path as a complete
 token; it is an ancestor of the identity-checked child, a descendant of a bound wrapper, a child
 of the Schedule host (SCM PID), or, only while this home's task is registered, an orphan (a parent
 that is missing or was created after it); its creation time was read; and its owner SID
@@ -85,7 +86,7 @@ process enumeration, including when WinSW is stopped, so ancestry and stray-wrap
 are checked before a stop can be confirmed. Admission then compares the time left on the
 caller's deadline, which already excludes these first steps, with the worst case still to come,
 and returns `unverified-budget` without changing anything when it does not fit. It binds, ends
-the task's verified running instances (2 s for proof and stop together) or stops WinSW (a
+the task's verified running instances (normally 2 s for proof and stop together) or stops WinSW (a
 2 s stop command and an SCM poll capped at `<stoptimeout>` + 2 s), terminates bound survivors
 deepest first, waits on the bind-time watches (terminates and wait share 3 s), and reads the
 manager state once (1 s). Denied stops every further step. A cap overrun is `unknown`. A wrapper or
@@ -118,7 +119,11 @@ For the Korean Scheduler status, `사용 안 함` (disabled) proves inactivity a
 (queued) remains active because that instance can still start.
 
 Each step that asks the machine runs under a cap that races a timer and rechecks the elapsed time
-on the injected clock. The Scheduler proof-time authorization shares the 2 s task-end cap.
+on the injected clock. Scheduler installation shares one absolute cutoff between its new bind query
+and task-instance proof. It reserves all later steps and can use deadline slack for cold helpers,
+up to 10 s each. Binding reserves the 2 s task proof; the proof can use the 3 s termination window
+only if no bound target remains. Reused snapshots and other stop callers retain the normal caps.
+Windows access refusal, a helper timeout, and an unreadable process table have separate messages.
 Opening bind-time watches and the other authorization calls have no individual cap. Authorization
 before terminating a wrapper spends time from the shared 3 s terminate-and-wait window. Part A has no
 overall cap either, so a caller with a tighter bound than the sum of the caps (the `/api/stop`
@@ -126,8 +131,10 @@ route's 4 s sweep and 6 s Part A in 030) needs an outer race or smaller caps.
 
 `src/service/windows-stop-confirm.ts` is Part B, `confirmWindowsStopFreed(deps)`, run after the caller's
 graceful child stop. The port must stay free for a 6 s hold, measured between sample starts,
-inside a window of `min(12 s, remaining - 0.5 s - 5 s - reserve)` with a 6 s floor. A final
-enumeration (5 s, sharing its cap with the listener identification) must show no wrapper image
+inside a window of `min(12 s, remaining - 0.5 s - 5 s - reserve)` with a 6 s floor. The final process
+enumeration and port checks share 5 s for ordinary stops. A Scheduler install can allocate up to 10 s
+to enumeration and reserves a final port sample. A free verdict requires both the hold and a free sample after enumeration. A newly observed
+listener is classified by its current PID within the remaining budget. The table must show no wrapper image
 with this home's path token after excluding proven foreign owners. The same exclusion applies
 to the unreadable-image check and the guarded manager's candidate checks. Its inspection-only
 `windowsProcessList` shares the owner snapshot and parser but does not expose creation times or
