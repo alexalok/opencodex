@@ -153,12 +153,16 @@ test("Anthropic hub quota never reuses another credential generation's cached qu
   const roster = spyOn(store, "getAccountSet").mockImplementation(() => ({ accounts: [{ id: "hub-anthropic-cache", credential }], activeAccountId: "hub-anthropic-cache" }) as never);
   const stored = spyOn(store, "getAccountCredential").mockImplementation(() => credential);
   const status = spyOn(store, "getAccountCredentialWithStatus").mockImplementation(() => ({ credential, paused: false, needsReauth: false }));
+  let unavailable = true;
   let count = 0;
   const fetch = spyOn(globalThis, "fetch").mockImplementation(async () => {
+    if (unavailable) return new Response(null, { status: 503 });
     count++;
     return Response.json({ five_hour: { utilization: count === 1 ? 12 : 54 } });
   });
   try {
+    expect((await hubQuotaReaders.anthropic(config()))[0]!.quota).toBeNull();
+    unavailable = false;
     expect((await hubQuotaReaders.anthropic(config()))[0]!.quota?.fiveHourPercent).toBe(12);
     credential = { ...credential, access: "fixture-cache-new", refresh: "fixture-refresh-new" };
     expect((await hubQuotaReaders.anthropic(config()))[0]!.quota?.fiveHourPercent).toBe(54);

@@ -37,7 +37,7 @@ export async function pinInferenceRequest(
     throw new Error("Local plugin rewrite resolved outside loopback");
   }
   const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
-  headers.set("host", url.host);
+  if (!headers.has("host")) headers.set("host", url.host);
   url.hostname = peer.family === 6 ? "[" + peer.address + "]" : peer.address;
   const transportInit = init as RequestInit & { tls?: Record<string, unknown> };
   const tls = url.protocol === "https:" && !isIP(result.hostname)

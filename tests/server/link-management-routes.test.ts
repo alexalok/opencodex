@@ -630,12 +630,13 @@ describe("link management routes", () => {
 
   test("uses the serve-options trusted-loopback derivation for every ingress", () => {
     const ingresses: ServerIngress[] = ["public", "unauthenticated-loopback", "hub-management", "claude-intercept", "hub-link", "local-control"];
-    expect(ingresses.map(ingress => trustedLoopbackForIngress(ingress, "0.0.0.0"))).toEqual([false, true, false, false, false, true]);
-    expect(trustedLoopbackForIngress("public", "127.0.0.1")).toBe(true);
-    expect(trustedLoopbackForIngress("public", "::1")).toBe(true);
+    expect(ingresses.map(ingress => trustedLoopbackForIngress(ingress, "0.0.0.0", true))).toEqual([false, true, false, false, false, true]);
+    expect(trustedLoopbackForIngress("public", "127.0.0.1", true)).toBe(true);
+    expect(trustedLoopbackForIngress("public", "127.0.0.2", false)).toBe(false);
+    expect(trustedLoopbackForIngress("public", "::1", true)).toBe(true);
     // A loopback hostname never makes the hub-link, hub-management or intercept ingress trusted.
     for (const ingress of ["hub-link", "hub-management", "claude-intercept"] as const) {
-      expect(trustedLoopbackForIngress(ingress, "127.0.0.1")).toBe(false);
+      expect(trustedLoopbackForIngress(ingress, "127.0.0.1", true)).toBe(false);
     }
   });
 
@@ -644,16 +645,16 @@ describe("link management routes", () => {
     const h = harness();
     const cfg = { ...h.config, hostname: "127.0.0.2" };
     for (const hostname of ["127.0.0.2", "127.1.2.3", "127.255.255.254"]) {
-      expect(trustedLoopbackForIngress("public", hostname)).toBe(true);
+      expect(trustedLoopbackForIngress("public", hostname, true)).toBe(true);
       expect(isApiAuthRequired({ hostname })).toBe(true);
       for (const ingress of ["hub-link", "hub-management", "claude-intercept"] as const) {
-        expect(trustedLoopbackForIngress(ingress, hostname)).toBe(false);
+        expect(trustedLoopbackForIngress(ingress, hostname, true)).toBe(false);
       }
     }
     for (const hostname of ["0.0.0.0", "10.0.0.1", "126.0.0.2", "128.0.0.2", "127.0.0.256", "127.0.0.2.example", "127.1"]) {
-      expect(trustedLoopbackForIngress("public", hostname)).toBe(false);
+      expect(trustedLoopbackForIngress("public", hostname, true)).toBe(false);
     }
-    const trusted = trustedLoopbackForIngress("public", cfg.hostname);
+    const trusted = trustedLoopbackForIngress("public", cfg.hostname, true);
     expect((await call("/api/link/status", "GET", undefined, h.deps, "admin-token", trusted, null, true, cfg))?.status).toBe(200);
     expect((await call("/api/link/status", "GET", undefined, h.deps, "gui-session", trusted, null, false, cfg))?.status).toBe(403);
   });

@@ -48,7 +48,7 @@ export async function fetchAnthropicHubAccountQuota(accountId: string): Promise<
     return unavailable;
   }
   if (!isCurrent()) throw new Error("Quota unavailable");
-  if (!cached || cached.generation !== generation || Date.now() - cached.ts >= ACCOUNT_QUOTA_TTL_MS) {
+  if (quota && (!cached || cached.generation !== generation || Date.now() - cached.ts >= ACCOUNT_QUOTA_TTL_MS)) {
     hubAnthropicQuotaCache.delete(accountId);
     if (hubAnthropicQuotaCache.size >= 128) hubAnthropicQuotaCache.delete(hubAnthropicQuotaCache.keys().next().value!);
     hubAnthropicQuotaCache.set(accountId, { generation, ts: Date.now(), quota });
