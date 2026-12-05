@@ -146,7 +146,7 @@ test("snapshot does not attach old pool quota after credential replacement durin
   const { captureMainAccountIdentityGeneration } = await import("../../src/codex/main-account-cache");
   let generation = 1;
   const snapshot = spyOn(api, "listCodexAuthAccountsSnapshot").mockResolvedValue({ accounts: [{ ...rows[0], hasCredential: true }], mainIdentityGeneration: captureMainAccountIdentityGeneration() } as never);
-  const record = spyOn(store, "readCodexAccountRecord").mockImplementation(() => ({ generation }) as never);
+  const record = spyOn(store, "loadCodexAccountRecordSnapshot").mockImplementation(() => ({ "raw-secret-id": { generation } }) as never);
   const credits = spyOn(api, "createResetCreditWhamClient").mockReturnValue({ inspect: async () => { generation = 2; return { credits: [] }; }, consume: async () => { throw new Error("must never consume"); } });
   const c = config(); c.codexAccounts = [{ id: "raw-secret-id", email: "person@example.test" }];
   try { await expect(hubQuotaReaders.openai(c)).rejects.toThrow("Quota unavailable"); }
@@ -389,7 +389,7 @@ test("publication rechecks OpenAI credential, main generation and config roster 
     let mainLive = true;
     const c = config(); c.codexAccounts = [{ id: "raw-secret-id", email: "person@example.test" }];
     const snapshot = spyOn(api, "listCodexAuthAccountsSnapshot").mockResolvedValue({ accounts: [{ ...rows[0], hasCredential: false }], mainIdentityGeneration: 1 } as never);
-    const record = spyOn(store, "readCodexAccountRecord").mockImplementation(() => ({ generation }) as never);
+    const record = spyOn(store, "loadCodexAccountRecordSnapshot").mockImplementation(() => ({ "raw-secret-id": { generation } }) as never);
     const current = spyOn(main, "isMainAccountIdentityGenerationLive").mockImplementation(() => mainLive);
     let finish!: () => void;
     const finished = new Promise<void>(resolve => { finish = resolve; });
@@ -458,7 +458,7 @@ test("OpenAI DTO ownership survives replacement before snapshot caller resumes",
   const { hubQuotaReaders } = await import("../../src/server/hub-quota-snapshot");
   let generation = 1;
   const c = config(); c.codexAccounts = [{ id: "hub-dto-generation", email: "alice@example.test", plan: "plus" }];
-  const record = spyOn(store, "readCodexAccountRecord").mockImplementation(() => ({ generation }) as never);
+  const record = spyOn(store, "loadCodexAccountRecordSnapshot").mockImplementation(() => ({ "hub-dto-generation": { generation } }) as never);
   const snapshot = spyOn(api, "listCodexAuthAccountsSnapshot").mockImplementation(async () => {
     const dto = poolAccountDto(c, c.codexAccounts![0]!, { quota: { weeklyPercent: 42, weeklyResetAt: 100, updatedAt: Date.now() }, needsReauth: false }, false, false, 0, true);
     generation++;
