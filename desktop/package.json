@@ -2,6 +2,7 @@
   "name": "@opencodex/desktop",
   "private": true,
   "scripts": {
+    "tauri-cli": "bun ./node_modules/@tauri-apps/cli/tauri.js",
     "dev": "tauri dev",
     "build": "tauri build",
     "build:local": "bun scripts/build-local.ts",
