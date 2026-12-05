@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync} from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,6 +19,8 @@ import { startServer } from "../../src/server";
 import type { AdapterEvent, OcxConfig } from "../../src/types";
 import { withTestTranslatorBudget } from "../helpers/translator-budget";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["example.test", "reconnect.example.test"]);
 
 const provider = { adapter: "openai-chat", baseUrl: "https://example.test/v1", apiKey: "key" };
 
@@ -171,7 +174,7 @@ describe("#820 concurrent tool-recall session harness", () => {
       }));
     });
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url === "https://reconnect.example.test/v1/responses") {
         markUpstreamStarted();
         return upstreamResponse;

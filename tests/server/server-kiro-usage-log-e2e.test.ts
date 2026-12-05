@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,6 +28,8 @@ import { removeTreeWithRetry } from "../helpers/remove-tree";
 // client wire asked: reported counts, credits, no estimate. The prompt below is long enough that
 // the adapter's own input estimate is far above these counts, so a row that fell back to the
 // estimate cannot pass for a reported one.
+useFixtureInferenceDns(["runtime.us-east-1.kiro.dev", "provider.example.test"]);
+
 const CREDITS = 0.04582331509121062;
 const TOKENS = { uncachedInputTokens: 1000, cacheReadInputTokens: 400, cacheWriteInputTokens: 100, outputTokens: 50, totalTokens: 1550 };
 const REPORTED = {
@@ -128,7 +131,7 @@ async function startKiro(route: Route, turns: Uint8Array[][]): Promise<ReturnTyp
       : {}),
   } as unknown as OcxConfig);
   globalThis.fetch = (async (input, init) => {
-    const url = input instanceof Request ? input.url : String(input);
+    const url = capturedInferenceUrl(input, init).href;
     if (url === CHAT_ENDPOINT) {
       return new Response(streamOf(turns.shift() ?? []), {
         headers: { "content-type": "application/vnd.amazon.eventstream" },
@@ -321,8 +324,8 @@ for (const ceiling of [false, true]) for (const [retry, row] of Object.entries(k
       if (ceiling) configureSharedSpendLedger(spendPolicyFromConfig({ pool: { maxTokens: 10_000_000 } }, undefined, ["fixture"]));
       const turns = kiroTwoLegTurn(retry !== "estimated", retry !== "estimatedFirst");
       let sends = 0;
-      globalThis.fetch = (async (input: RequestInfo | URL) => {
-        if ((input instanceof Request ? input.url : String(input)) !== CHAT_ENDPOINT) throw new Error("unexpected network target");
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if ((capturedInferenceUrl(input, init).href) !== CHAT_ENDPOINT) throw new Error("unexpected network target");
         sends++;
         if (retry === "unmetered" && sends === 2) {
           return new Response(JSON.stringify({ message: "Improperly formed request." }), { status: 400, headers: { "content-type": "application/json" } });
@@ -379,8 +382,8 @@ for (const ceiling of [false, true]) for (const [cause, title] of Object.entries
     try {
       if (ceiling) configureSharedSpendLedger(spendPolicyFromConfig({ pool: { maxTokens: 3_000 } }, undefined, ["fixture"]));
       let sends = 0;
-      globalThis.fetch = (async (input: RequestInfo | URL) => {
-        if ((input instanceof Request ? input.url : String(input)) !== CHAT_ENDPOINT) throw new Error("unexpected network target");
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if ((capturedInferenceUrl(input, init).href) !== CHAT_ENDPOINT) throw new Error("unexpected network target");
         sends++;
         const frames = [eventFrame("assistantResponseEvent", { content: "Checking the layout." }), ...kiroMeters(false)];
         return new Response(streamOf(frames), { headers: { "content-type": "application/vnd.amazon.eventstream" } });

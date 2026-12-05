@@ -14,9 +14,12 @@ import {
 import { parseRequest } from "../../src/responses/parser";
 import { resolveAdapter } from "../../src/server/adapter-resolve";
 import type { AdapterEvent } from "../../src/types";
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns();
 
 const model = "chatgw/deepseek-test";
-const provider = { adapter: "openai-chat" as const, baseUrl: "https://chat.example.com/v1", apiKey: "synthetic-fixture" };
+const provider = { adapter: "openai-chat" as const, baseUrl: "https://chat.example/v1", apiKey: "synthetic-fixture" };
 const tool = (name: string, deferred = false) => ({
   name, description: `${name} tool`, input_schema: { type: "object", properties: { q: { type: "string" } } },
   ...(deferred ? { defer_loading: true } : {}),
@@ -294,7 +297,8 @@ describe("dispatcher at the actual Messages HTTP boundary", () => {
     test(`an ${selected ? "opted-in" : "unlisted"} Chat route ${selected ? "dispatches" : "keeps the native catalog"}`, async () => {
       const captured: any[] = [];
       globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
-        expect(String(url)).toBe("https://chat.example.com/v1/chat/completions");
+        expect(String(url)).toBe("https://203.0.113.8/v1/chat/completions");
+        expect(new Headers(init?.headers).get("host")).toBe("chat.example");
         captured.push(JSON.parse(String(init?.body)));
         const name = selected ? CHAT_TOOL_DISPATCH_NAME : "WebFetch";
         const args = selected ? JSON.stringify({ name: "WebFetch", arguments: { q: "https://x" } }) : JSON.stringify({ q: "https://x" });

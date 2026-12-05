@@ -87,7 +87,7 @@ async function dispatch(req: Request, local = true) {
   if (denied) return denied;
   return (await handleManagementAPI(req, new URL(req.url), config, deps,
     managementPrincipal(req, state, config)!, createManagementSessionControl(state), {
-      trustedLoopback: trustedLoopbackForIngress("public", local ? config.hostname : "0.0.0.0"),
+      trustedLoopback: trustedLoopbackForIngress("public", local ? config.hostname : "0.0.0.0", true),
       guiSessionIssuance: managementSessionIssuance(req, state),
     }))!;
 }

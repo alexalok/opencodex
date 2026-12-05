@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync} from "node:fs";
 import { tmpdir } from "node:os";
@@ -32,6 +33,8 @@ import { ManagementRequest } from "../helpers/management-auth";
 import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["api.x.ai", "cli-chat-proxy.grok.com", "fixture.invalid"]);
 
 const TOKEN_ENDPOINT = "https://auth.x.ai/oauth/token";
 const OAUTH_RESPONSES_ENDPOINT = `${XAI_GROK_CLI_BASE_URL}/responses`;
@@ -125,7 +128,7 @@ function installOAuthFetch(
   const chatAuth: string[] = [];
   const counts = { refresh: 0 };
   globalThis.fetch = (async (input, init) => {
-    const url = input instanceof Request ? input.url : String(input);
+    const url = capturedInferenceUrl(input, init).href;
     if (url === XAI_OAUTH_DISCOVERY_URL) {
       return new Response(JSON.stringify({
         authorization_endpoint: "https://auth.x.ai/oauth/authorize",
@@ -491,7 +494,7 @@ describe("xAI OAuth Responses opt-in upstream 401 replay", () => {
   test("native Chat records canonical API-key provenance", async () => {
     saveConfig(xaiConfig("key"));
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       expect(url).toBe("https://api.x.ai/v1/chat/completions");
       expect(new Headers(init?.headers).get("authorization")).toBe("Bearer xai-api-key");
       return Response.json({
@@ -539,7 +542,7 @@ describe("xAI OAuth Responses opt-in upstream 401 replay", () => {
     } as OcxConfig);
     const seenAuth: string[] = [];
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       expect(url).toBe("https://api.x.ai/v1/chat/completions");
       seenAuth.push(new Headers(init?.headers).get("authorization") ?? "");
       if (seenAuth.length === 1) {
@@ -585,7 +588,7 @@ describe("xAI OAuth Responses opt-in upstream 401 replay", () => {
     let refreshCalls = 0;
     let chatCalls = 0;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url === XAI_OAUTH_DISCOVERY_URL || url === TOKEN_ENDPOINT) {
         refreshCalls += 1;
         return new Response("unexpected", { status: 500 });
@@ -624,7 +627,7 @@ describe("xAI OAuth Responses opt-in upstream 401 replay", () => {
     const rejectedRequestsReady = new Promise<void>(resolve => { releaseRejectedRequests = resolve; });
     const attemptsByBearer = new Map<string, number>();
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url === XAI_OAUTH_DISCOVERY_URL) {
         return new Response(JSON.stringify({
           authorization_endpoint: "https://auth.x.ai/oauth/authorize",
@@ -685,7 +688,7 @@ describe("xAI OAuth Legacy privacy settings refusal", () => {
     resetReplacement?: () => Response): string[] {
     const sends: string[] = [];
     globalThis.fetch = (async (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
+      const url = capturedInferenceUrl(input, init);
       if (url.origin === new URL(XAI_GROK_CLI_BASE_URL).origin) {
         const path = url.pathname + url.search;
         if (path === upstreamPath || path === "/v1/billing") {
@@ -998,8 +1001,8 @@ describe("xAI OAuth Legacy privacy settings refusal", () => {
     const releaseBody = Promise.withResolvers<void>();
     const warn = spyOn(console, "warn").mockImplementation(() => {});
     let sends = 0;
-    globalThis.fetch = (async input => {
-      expect(new URL(input instanceof Request ? input.url : String(input)).pathname).toBe("/v1/models");
+    globalThis.fetch = (async (input, init) => {
+      expect(capturedInferenceUrl(input, init).pathname).toBe("/v1/models");
       if (++sends !== 1) return Response.json({ data: [{ id: "grok-new-discovery" }] });
       return new Response(new ReadableStream<Uint8Array>({
         async pull(controller) {

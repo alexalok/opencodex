@@ -690,6 +690,8 @@ describe("GET /api/usage", () => {
       return snapshot;
     });
     const server = startServer(0);
+    // Only the scanner spy should change pricing during this test.
+    stopUserCostOverlayReconciler();
     try {
       const raced = await fetch(new URL("/api/usage?range=30d", server.url)).then(res => res.json());
       expect(bumped).toBe(true);

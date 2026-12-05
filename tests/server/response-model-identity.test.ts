@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, test } from "bun:test";
 import { handleResponses } from "../../src/server/responses/core";
 import {
@@ -10,6 +11,8 @@ import { clearModelCache, getStaleCached } from "../../src/codex/model-cache";
 import { stubbedProviderFetch } from "../helpers/catalog-provider-fetch";
 import { materializeModelPreset } from "../../src/providers/model-presets";
 import { modelIdentityLogFields } from "../../src/usage/log";
+
+useFixtureInferenceDns(["provider.example.test"]);
 
 const originalFetch = globalThis.fetch;
 let releaseSpendHome: (() => void) | undefined;
@@ -134,8 +137,8 @@ describe("a passthrough openai-model header is kept only as a known model id", (
     releaseSpendHome = acquireOwnedSpendHome();
     clearModelCache("fixture-openai");
     try {
-      globalThis.fetch = (async (input: RequestInfo | URL) => {
-        const url = input instanceof Request ? input.url : String(input);
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = capturedInferenceUrl(input, init).href;
         if (url.endsWith("/models")) {
           return Response.json({ object: "list", data: [{ id: "gpt-5.5", object: "model" }, { id: PROVIDER_KEY, object: "model" }] });
         }

@@ -45,6 +45,8 @@ description: 監聽器、遠端存取、許可金鑰、逾時、儲存、sidecar
 
 預設的 `127.0.0.1` 僅繫結回環位址。繫結至 `0.0.0.0` 等非回環位址時，模型請求需要 `config.apiKeys` 中的用戶端金鑰或共用資料權杖。管理路由 `/api/*` 使用獨立的 `OPENCODEX_ADMIN_AUTH_TOKEN` 或產生的管理員權杖，在回環上也一樣。資料憑證不授予管理存取權；切勿將管理員權杖交給模型用戶端。
 
+對於 hub 用戶端（包括 Remote Link），服務安裝、修復和更新會檢查 `OPENCODEX_API_AUTH_TOKEN`。若其指紋與儲存的連線不符，但現有 `service-api-token` 檔案相符，則保留檔案並警告該變數已被忽略。沒有相符檔案時操作停止：請還原 hub 簽發的金鑰或重新連線。不會輸出權杖值；standalone/hub 的優先順序不變。
+
 ```bash
 export OPENCODEX_API_AUTH_TOKEN="your-secret-token"
 ocx start

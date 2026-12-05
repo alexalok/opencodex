@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { applyCompactionRoutingOverride } from "../../src/server/responses/compaction-routing";
 import { handleResponses, handleResponsesCompact } from "../../src/server/responses";
@@ -14,6 +15,8 @@ import { captureConfigGeneration } from "../../src/lib/state-store-sweeper";
 import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import type { OcxConfig } from "../../src/types";
+
+useFixtureInferenceDns(["api.openai.com", "chatgpt.com"]);
 
 const originalFetch = globalThis.fetch;
 /**
@@ -152,7 +155,7 @@ describe("manual compaction request selection", () => {
     const calls: Array<{ url: string; model: string }> = [];
     globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
       const input = JSON.parse(String(init?.body));
-      calls.push({ url: String(url), model: input.model });
+      calls.push({ url: capturedInferenceUrl(url as RequestInfo | URL, init).href, model: input.model });
       return upstreamCompletion(input);
     }) as typeof fetch;
     for (const trigger of ["manual", "auto"]) {
@@ -442,7 +445,7 @@ describe("manual compaction reuses existing handlers", () => {
     settings.compactionRouting = { model: "openai-apikey/gpt-5.6-luna", reasoningEffort: "low" };
     const calls: Array<{ url: string; body: Record<string, any> }> = [];
     globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
-      calls.push({ url: String(input), body: JSON.parse(String(init?.body)) });
+      calls.push({ url: capturedInferenceUrl(input as RequestInfo | URL, init).href, body: JSON.parse(String(init?.body)) });
       return Response.json({ output: [{ type: "compaction", encrypted_content: "native-summary" }] });
     }) as typeof fetch;
     const input = { ...body(false), model: "openai-apikey/gpt-6-astra" };
@@ -464,8 +467,8 @@ describe("manual compaction reuses existing handlers", () => {
     const calls: Array<{ url: string; body: Record<string, any> }> = [];
     globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
       const input = JSON.parse(String(init?.body));
-      calls.push({ url: String(url), body: input });
-      if (String(url).endsWith("/compact")) return Response.json({ output: [{ type: "compaction", encrypted_content: "native-ciphertext" }] });
+      calls.push({ url: capturedInferenceUrl(url as RequestInfo | URL, init).href, body: input });
+      if (capturedInferenceUrl(url as RequestInfo | URL, init).href.endsWith("/compact")) return Response.json({ output: [{ type: "compaction", encrypted_content: "native-ciphertext" }] });
       return upstreamCompletion(input);
     }) as typeof fetch;
     const handler = version === "v1" ? handleResponsesCompact : handleResponses;
@@ -524,8 +527,8 @@ describe("manual compaction reuses existing handlers", () => {
     const calls: Array<{ url: string; body: Record<string, any> }> = [];
     globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
       const input = JSON.parse(String(init?.body));
-      calls.push({ url: String(url), body: input });
-      if (String(url).endsWith("/compact") || JSON.stringify(input.input).includes("compaction_trigger")) {
+      calls.push({ url: capturedInferenceUrl(url as RequestInfo | URL, init).href, body: input });
+      if (capturedInferenceUrl(url as RequestInfo | URL, init).href.endsWith("/compact") || JSON.stringify(input.input).includes("compaction_trigger")) {
         const response = { ...completion(), model: input.model, output: [{ type: "compaction", encrypted_content: "native-ciphertext" }] };
         return new Response(`event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response })}\n\n`, {
           headers: { "content-type": "text/event-stream" },
@@ -581,7 +584,7 @@ describe("manual compaction reuses existing handlers", () => {
     globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
       const input = JSON.parse(String(init?.body));
       calls.push(input.model);
-      return String(url).endsWith("/compact")
+      return capturedInferenceUrl(url as RequestInfo | URL, init).href.endsWith("/compact")
         ? Response.json({ error: { message: "quota exceeded", code: "insufficient_quota" } }, { status: 429 })
         : upstreamCompletion(input);
     }) as typeof fetch;
@@ -640,8 +643,8 @@ describe("manual compaction reuses existing handlers", () => {
     rememberComboForLane(lane, "fast", { provider: "gateway", model: "normal" }, "normal", captureConfigGeneration());
     const calls: string[] = [];
     globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
-      calls.push(String(url));
-      if (String(url).endsWith("/compact")) return Response.json({ output: [{ type: "compaction", encrypted_content: "native-ciphertext" }] });
+      calls.push(capturedInferenceUrl(url as RequestInfo | URL, init).href);
+      if (capturedInferenceUrl(url as RequestInfo | URL, init).href.endsWith("/compact")) return Response.json({ output: [{ type: "compaction", encrypted_content: "native-ciphertext" }] });
       return upstreamCompletion(JSON.parse(String(init?.body)));
     }) as typeof fetch;
     const response = await handleResponsesCompact(req, settings, { model: "", provider: "" });
@@ -664,7 +667,7 @@ describe("manual compaction reuses existing handlers", () => {
     const calls: Array<{ url: string; input: string }> = [];
     globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
       const input = JSON.parse(String(init?.body));
-      calls.push({ url: String(url), input: JSON.stringify(input.input) });
+      calls.push({ url: capturedInferenceUrl(url as RequestInfo | URL, init).href, input: JSON.stringify(input.input) });
       if (calls.at(-1)!.input.includes("compaction_trigger")) {
         const response = { ...completion(), model: input.model, output: [{ type: "compaction", encrypted_content: "native-ciphertext" }] };
         return new Response(`event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response })}\n\n`, {
@@ -741,8 +744,8 @@ describe("compaction routing triggers", () => {
     const calls: Array<{ url: string; model: unknown }> = [];
     globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
       const input = JSON.parse(String(init?.body));
-      calls.push({ url: String(url), model: input.model });
-      return String(url).startsWith("https://gateway.example")
+      calls.push({ url: capturedInferenceUrl(url as RequestInfo | URL, init).href, model: input.model });
+      return capturedInferenceUrl(url as RequestInfo | URL, init).href.startsWith("https://gateway.example")
         ? Response.json(completion())
         : Response.json({ error: { message: "The usage limit has been reached.", code: "rate_limit_exceeded" } }, { status: 429 });
     }) as typeof fetch;

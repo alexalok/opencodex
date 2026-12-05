@@ -1,3 +1,4 @@
+import { capturedInferenceUrl } from "./fixture-inference-dns";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -80,7 +81,7 @@ export async function fixture(options: {
       tools.push({ type: "image_generation" });
     }
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       const send = { url, key: new Headers(init?.headers).get("x-api-key"), redirect: init?.redirect, body: String(init?.body) };
       sent.push(send);
       if (url !== urlTarget) throw new Error("Unexpected synthetic image fixture destination");

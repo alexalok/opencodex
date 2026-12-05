@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { ServerWebSocket } from "bun";
 import { createWebsocketHandler } from "../../src/server/index/websocket-handler";
@@ -9,6 +10,8 @@ import { resendPermission } from "../../src/lib/request-failure-model";
 import { runOptionalShutdownHooks } from "../../src/lib/optional-shutdown-hooks";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
+
+useFixtureInferenceDns(["chatgpt.com", "fixture.invalid"]);
 
 const originalFetch = globalThis.fetch;
 let home: TempHome;
@@ -48,8 +51,8 @@ async function turn(canonical: boolean, reset: boolean) {
     },
   } } as OcxConfig;
   let sends = 0;
-  globalThis.fetch = (async (url: unknown) => {
-    expect(String(url)).toBe(canonical
+  globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
+    expect(capturedInferenceUrl(url as RequestInfo | URL, init).href).toBe(canonical
       ? "https://chatgpt.com/backend-api/codex/responses" : "https://fixture.invalid/v1/responses");
     sends++;
     if (reset) throw Object.assign(new Error("synthetic connection reset"), { code: "ECONNRESET" });

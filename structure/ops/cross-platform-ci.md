@@ -140,3 +140,9 @@ Review of the legacy history mapping, security review, actual dry-run evidence a
 remain open; a CI run alone does not authorize publication.
 
 The shared Responses path follows the [bounded multipart recovery contract](../subagents.md#multipart-encrypted-task-recovery); credential admission and retry policy remain unchanged.
+
+Linux jobs always use GitHub-hosted Ubuntu runners. The Windows selector always returns `windows-latest`; no repository variable can select a persistent pool. Runner access outside these mutable workflow files remains an administrator responsibility.
+
+The gates job retrieves missing legacy release test objects from the canonical public upstream by three fixed commit SHAs before validating historical trees. Fetches create no branch or tag refs; unavailable or invalid evidence fails the job.
+
+Fork release qualification uses GitHub-hosted Linux and Windows runners, plus macOS only when `OCX_DISABLE_MACOS_CI` is not true. The flag excludes macOS jobs and matrix legs even on manual dispatch; the CI aggregate enforces every remaining requested job. The checked-in workflow has no selectable persistent runner pool; runner access outside workflow code remains an administrator responsibility.

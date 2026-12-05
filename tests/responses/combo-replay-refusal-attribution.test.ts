@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { bindStoredCodexPoolRoutingForTests } from "../helpers/codex-pool-routing";
 import type { ServerWebSocket } from "bun";
@@ -20,6 +21,8 @@ import { consumeComboFailure } from "../../src/server/responses/core-combo-failu
 import { runOptionalShutdownHooks } from "../../src/lib/optional-shutdown-hooks";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
+
+useFixtureInferenceDns(["chatgpt.com", "combo-fallback.invalid", "combo-fixture.invalid"]);
 
 const originalFetch = globalThis.fetch;
 let home: TempHome;
@@ -91,7 +94,7 @@ async function turn(ingress: "HTTP" | "WebSocket", pool: boolean, reset: boolean
   let sends = 0;
   let fallbackSends = 0;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = input instanceof Request ? input.url : String(input);
+    const url = capturedInferenceUrl(input, init).href;
     if (new URL(url).hostname === "127.0.0.1" || new URL(url).hostname === "localhost") {
       return originalFetch(input, init);
     }

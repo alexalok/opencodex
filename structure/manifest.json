@@ -1404,6 +1404,16 @@
       ]
     },
     {
+      "path": "ops/fork-release-policy.md",
+      "tier": 3,
+      "title": "Fork release version checks",
+      "scope": "Local release version validation for explicit forks and backport branches.",
+      "documents": [
+        "scripts/lib/release-version-policy.ts",
+        "tests/ci-workflows/release-version-line.test.ts"
+      ]
+    },
+    {
       "path": "ops/service-and-sidecars.md",
       "tier": 6,
       "title": "Background Service And Sidecars",
@@ -1545,6 +1555,18 @@
       "scope": "Stage ordering for new GUI, CLI, and user-facing surfaces.",
       "documents": [
         "gui/"
+      ]
+    },
+    {
+      "path": "hub-quota.md",
+      "tier": 3,
+      "title": "Read-only Hub Quotas",
+      "scope": "Explicit quota grants, bounded account projection, and credential-owned hub quota reads.",
+      "documents": [
+        "src/server/",
+        "src/config/",
+        "src/providers/",
+        "src/codex/"
       ]
     },
     {

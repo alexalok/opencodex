@@ -20,6 +20,10 @@ import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/iso
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns();
+
 const originalFetch = globalThis.fetch;
 const metadata = "user_test_account__session_conversation-native";
 // Independent SHA-256/UUID fixture vectors; no production helper builds the oracle.

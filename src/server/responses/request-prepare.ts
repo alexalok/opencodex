@@ -1,3 +1,4 @@
+import { isApprovalReviewRequest } from "./auto-review-effort";
 import { selectResponseReplayOwner } from "./replay-owner";
 import { isPlaintextV2AgentMessagesEnabled } from "../../config/multi-agent-surface";
 import { projectLocalModelRefusalLog } from "../request-log-failure-detail";
@@ -568,9 +569,10 @@ export async function prepareResponsesRequest(
   let clientToolCatalogRestriction: ClientToolCatalogRestriction | undefined;
   try {
     parsed = parseRequest(body);
-    // Antigravity direct lane: the body carried only the request settings, so the parse above
-    // produced them with an empty conversation; the conversation itself comes straight from the
-    // client body. Inside this try so a decode error answers exactly like a parse error.
+    parsed._approvalReviewRequest = inboundWire === "responses" && !options.internalDecisionCall
+      && !options.compactionRoutingOverride && !options.visionDescribeTerminal
+      && isApprovalReviewRequest(body, req.headers, options.inboundTransport);
+    // Antigravity decodes its conversation from the query inside this error boundary.
     if (options.directRequest) parsed = options.directRequest.decode(parsed);
     parsed._nativeReasoningRetention = resolveNativeReasoningRetention(config);
     // Capture before route rewrites or hosted sidecars can add tools; replayed catalogs are history.
@@ -786,9 +788,7 @@ export async function prepareResponsesRequest(
     admittedKeyId !== undefined && (current.apiKeys ?? []).some(key => key.id === admittedKeyId);
   const keyListedAtAdmission = admittedKeyListed(advisorPlanRootConfig(config));
   const advisorAdmissionPolicy = options.advisorAdmissionPolicy;
-  // What each Combo pick was admitted under, read from the config that selected it and before any await or
-  // wire normalization rewrites the route in place: its tool-loop identity, as a continuation re-routes the same
-  // target, the quota-only rule its paid consent follows, and whether its prepared destination needs that consent.
+  // Capture Combo identity and paid-call consent before normalization rewrites the route.
   const comboRouteAdmissions = new WeakMap<RouteResult, { identity: string; model: string; quotaOnly: boolean; requiresConsent: boolean }>();
   // A quota-only tool continuation keeps the target that issued its calls, as in the Combo loop. Its pin is
   // consulted before the router's ordered selection, which can stop at an earlier blocked target.
@@ -1393,6 +1393,7 @@ export async function prepareResponsesRequest(
             }
           }
           bindTurnTerminationScope(reparsed, resolvedConversationId);
+          reparsed._approvalReviewRequest = parsed._approvalReviewRequest;
           parsed = reparsed;
           // The recovery mutated `body.input` in place, so `_rawBody` now carries decrypted task
           // text. Bar it from the continuation cache before any recording path can reach it —

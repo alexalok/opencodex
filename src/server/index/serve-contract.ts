@@ -3,7 +3,6 @@ import type { StartServerDeps } from "./startup-warnings";
 import { isClaudeInterceptedPath } from "../../claude/intercept/listener";
 import type { WsData } from "../ws-bridge";
 import {
-  isLoopbackHostname,
   type RequestPolicyView,
 } from "../auth-cors";
 import type { ActiveTurnLease } from "../lifecycle";
@@ -21,10 +20,7 @@ import type { AdmittedHttpTurnOptions } from "../admitted-http-turn";
 
 export type ServerIngress = "public" | "unauthenticated-loopback" | "hub-management" | "claude-intercept" | "hub-link" | "local-control";
 
-export function trustedLoopbackForIngress(ingress: ServerIngress, hostname: string): boolean {
-  return ingress === "unauthenticated-loopback" || ingress === "local-control"
-    || (ingress === "public" && isLoopbackHostname(hostname));
-}
+export { trustedLoopbackForIngress } from "./loopback-trust";
 
 /**
  * Routes the Claude intercept TLS listener may reach. Everything else on that socket is relayed
