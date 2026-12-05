@@ -44,6 +44,9 @@ import {
   waitForNativeMainStartupGate,
 } from "../../src/codex/native-profile-startup";
 
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns(["chatgpt.com"]);
 installEndpointHooks();
 
 function mockChatUpstream() {
@@ -657,8 +660,7 @@ for (const [model, prependSystem, withSystem] of [
     ownCleanup(() => { globalThis.WebSocket = originalWebSocket; });
     redirectCanonicalCodexTo(upstream.url.toString());
     globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-      const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      const url = new URL(requestUrl);
+      const url = capturedInferenceUrl(input, init);
       if (url.origin === "https://chatgpt.com") {
         if (url.pathname !== "/backend-api/codex/responses") {
           throw new Error(`unexpected canonical Codex path ${url.pathname}`);
@@ -1098,8 +1100,7 @@ test("routed Claude requests give OpenAI sidecars main auth without leaking it t
     visionSidecar: { backend: "openai" },
   } as OcxConfig;
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    const url = new URL(requestUrl);
+    const url = capturedInferenceUrl(input, init);
     const prefix = "/backend-api/codex";
     if (url.hostname === "chatgpt.com" && url.pathname.startsWith(prefix)) {
       return originalFetch(new URL(`${url.pathname.slice(prefix.length)}${url.search}`, forward.url), init);

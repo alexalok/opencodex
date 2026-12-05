@@ -74,11 +74,11 @@ const receipts: Array<{ url: string; authorization: string | null }> = [];
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const request = input instanceof Request ? input : new Request(input, init);
   const url = new URL(request.url);
-  if (url.hostname === "chatgpt.com" || url.hostname === "direct.example.com") {
+  if (url.hostname === "chatgpt.com" || url.origin === "http://127.0.0.2:1") {
     const receipt = { url: url.href, authorization: request.headers.get("authorization") };
     receipts.push(receipt);
     if (receiptPath) appendFileSync(receiptPath, `${JSON.stringify(receipt)}\n`);
-    if (url.hostname === "direct.example.com") {
+    if (url.origin === "http://127.0.0.2:1") {
       return new Response([
         `data: ${JSON.stringify({
           id: "chatcmpl-owner-direct",
