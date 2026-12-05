@@ -1,6 +1,6 @@
 import { clearableDeadline } from "../lib/abort";
 import type { OcxConfig, OcxProviderConfig } from "../types";
-import { MAX_HUB_QUOTA_ACCOUNTS, type HubQuotaReaders, type HubQuotaSnapshot } from "./hub-quota-snapshot";
+import { hubQuotaOwnership, MAX_HUB_QUOTA_ACCOUNTS, type HubQuotaReaders, type HubQuotaSnapshot } from "./hub-quota-snapshot";
 
 const requestsByKey = new Map<string, number>();
 let requestCount = 0;
@@ -22,6 +22,7 @@ export function admitHubQuotaRequest(key: string): (() => void) | undefined {
 
 type Reader = HubQuotaReaders[keyof HubQuotaReaders];
 interface Probe {
+  ownership: string;
   source: OcxProviderConfig | undefined;
   reader: Reader;
   controller: AbortController;
@@ -39,8 +40,9 @@ export async function readHubQuota(config: OcxConfig, provider: keyof HubQuotaRe
   const slots = probes.get(config) ?? new Map<keyof HubQuotaReaders, Probe>();
   probes.set(config, slots);
   const source = config.providers[provider];
+  const ownership = hubQuotaOwnership(config, provider);
   let probe = slots.get(provider);
-  if (probe?.reader !== reader || probe.source !== source) probe = undefined;
+  if (probe?.reader !== reader || probe.source !== source || probe.ownership !== ownership) probe = undefined;
   if (probe?.cached && probe.cached.expires > Date.now() && probe.cached.rows.isCurrent?.()) return probe.cached.rows;
   if (!probe || probe.settled || probe.signal.aborted) {
     // Count physical reads until they actually settle, even if a reader ignores its deadline.
@@ -59,7 +61,7 @@ export async function readHubQuota(config: OcxConfig, provider: keyof HubQuotaRe
       deadline.clear();
       if (!started.cached && slots.get(provider) === started) slots.delete(provider);
     });
-    const started: Probe = { source, reader, controller, signal: deadline.signal, result, waiters: 0, settled: false };
+    const started: Probe = { ownership, source, reader, controller, signal: deadline.signal, result, waiters: 0, settled: false };
     slots.set(provider, started);
     probe = started;
   }

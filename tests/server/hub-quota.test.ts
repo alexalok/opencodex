@@ -242,7 +242,8 @@ test("Anthropic hub quota binds credentials after normal token refresh", async (
 test("Anthropic hub quota never joins an old credential's in-flight probe", async () => {
   const { spyOn } = await import("bun:test");
   const store = await import("../../src/oauth/store");
-  const { hubQuotaReaders } = await import("../../src/server/hub-quota-snapshot");
+  const c = config();
+  c.apiKeys![0]!.allowedProviders = ["anthropic"];
   let credential = { access: "fixture-flight-old", refresh: "fixture-flight-refresh", expires: Date.now() + 600_000 };
   const roster = spyOn(store, "getAccountSet").mockImplementation(() => ({ accounts: [{ id: "hub-anthropic-flight", credential }], activeAccountId: "hub-anthropic-flight" }) as never);
   const stored = spyOn(store, "getAccountCredential").mockImplementation(() => credential);
@@ -258,12 +259,13 @@ test("Anthropic hub quota never joins an old credential's in-flight probe", asyn
     return Response.json({ five_hour: { utilization: old ? 12 : 54 } });
   });
   try {
-    const first = hubQuotaReaders.anthropic(config()).then(() => "unexpected success", () => "rejected");
+    const first = handleHubQuota(request(), c);
     await started;
     credential = { ...credential, access: "fixture-flight-new", refresh: "fixture-flight-new-refresh" };
-    expect((await hubQuotaReaders.anthropic(config()))[0]!.quota?.fiveHourPercent).toBe(54);
+    const next = await handleHubQuota(request(), c);
+    expect((await next.json()).providers.anthropic.accounts[0].fiveHourPercent).toBe(54);
     release();
-    expect(await first).toBe("rejected");
+    expect((await first).status).toBe(503);
     expect(count).toBe(2);
   } finally { release(); fetch.mockRestore(); stored.mockRestore(); status.mockRestore(); roster.mockRestore(); }
 });

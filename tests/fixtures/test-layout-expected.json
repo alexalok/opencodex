@@ -178,6 +178,7 @@
   "messaging-remote-gaps.test.ts": "codex-integration",
   "messaging-remote-enrollment-gaps.test.ts": "codex-integration",
     "messages-request-id-headers.test.ts": "claude-integration",
+  "pinned-inference-request.test.ts": "lib",
   "bounded-file-read.test.ts": "lib",
   "developer-role-rejection.test.ts": "lib",
   "developer-role-rejection-boundary.test.ts": "server",

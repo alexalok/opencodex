@@ -1,10 +1,10 @@
 import { isCodexQuotaIdentityCurrent, sameCodexQuotaIdentity } from "../codex/auth-api/quota-identity";
 import { readCodexAccountRecord } from "../codex/account-store";
 import { createResetCreditWhamClient, listCodexAuthAccountsSnapshot } from "../codex/auth-api";
-import { isMainAccountIdentityGenerationLive } from "../codex/main-account-cache";
+import { captureMainAccountIdentityGeneration, getMainQuotaCredentialGeneration, isMainAccountIdentityGenerationLive } from "../codex/main-account-cache";
 import { fetchAnthropicHubAccountQuota } from "../providers/quota/hub-anthropic";
-import type { ProviderAccountQuota } from "../providers/quota/account-cache";
-import { getAccountSet } from "../oauth/store";
+import { captureProviderAccountQuotaEpoch, type ProviderAccountQuota } from "../providers/quota/account-cache";
+import { anthropicCredentialEvidenceKey, getAccountSet } from "../oauth/store";
 import type { OcxConfig } from "../types";
 
 export const MAX_HUB_QUOTA_ACCOUNTS = 128;
@@ -28,6 +28,20 @@ function ownedSnapshot(rows: HubQuotaAccount[], isCurrent: () => boolean): HubQu
 export interface HubQuotaReaders {
   openai(config: OcxConfig, signal?: AbortSignal): Promise<HubQuotaSnapshot>;
   anthropic(config: OcxConfig, signal?: AbortSignal): Promise<HubQuotaSnapshot>;
+}
+
+/** Capture the credential owners before sharing a physical read with another caller. */
+export function hubQuotaOwnership(config: OcxConfig, provider: keyof HubQuotaReaders): string {
+  if (provider === "openai") {
+    const accounts = config.codexAccounts ?? [];
+    if (accounts.length >= MAX_HUB_QUOTA_ACCOUNTS) throw new Error("Quota unavailable");
+    return JSON.stringify([captureMainAccountIdentityGeneration(), getMainQuotaCredentialGeneration(),
+      accounts.map(account => [account.id, readCodexAccountRecord(account.id)?.generation])]);
+  }
+  const accounts = getAccountSet("anthropic")?.accounts ?? [];
+  if (accounts.length > MAX_HUB_QUOTA_ACCOUNTS) throw new Error("Quota unavailable");
+  return JSON.stringify([captureProviderAccountQuotaEpoch("anthropic"), accounts.map(account =>
+    [account.id, account.paused, account.needsReauth, anthropicCredentialEvidenceKey(account)])]);
 }
 
 /** Existing quota reads may refresh cached metadata/credentials, never select or pause accounts. */
