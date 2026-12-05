@@ -290,7 +290,7 @@ export function sendWithConnectionPolicy(
     return physicalFetch(destination, transportInit);
   };
   if (pinProvider && egress && needsDirectInferencePin(new URL(target), sendInit, egress.providerName)) {
-    return pinInferenceRequest(input, sendInit, egress.providerName, pinProvider)
+    return pinInferenceRequest(input, sendInit, egress.providerName, pinProvider, redirectedToLoopback)
       .then(pinned => send(pinned.input, pinned.init));
   }
   return send(input, sendInit);

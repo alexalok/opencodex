@@ -11,6 +11,7 @@ export async function pinInferenceRequest(
   init: RequestInit,
   providerName: string,
   provider: Pick<OcxProviderConfig, "allowPrivateNetwork">,
+  loopbackRewrite = false,
 ): Promise<{ input: string | Request; init: RequestInit }> {
   const url = new URL(input instanceof Request ? input.url : input);
   const signal = init.signal ?? (input instanceof Request ? input.signal : undefined);
@@ -23,7 +24,7 @@ export async function pinInferenceRequest(
   try {
     result = await Promise.race([resolvePublicAddresses(url.href, {
       context: "Provider inference destination",
-      allowPrivateNetwork: providerAllowsPrivateNetwork(providerName, provider),
+      allowPrivateNetwork: loopbackRewrite || providerAllowsPrivateNetwork(providerName, provider),
     }), interrupted.promise]);
   } finally {
     lookup.signal.removeEventListener("abort", onAbort);
@@ -32,6 +33,9 @@ export async function pinInferenceRequest(
   signal?.throwIfAborted();
   const peer = result.addresses.find(answer => answer.family === 4) ?? result.addresses[0];
   if (!peer || !isIP(peer.address)) throw new Error("Missing validated inference address");
+  if (loopbackRewrite && !(peer.address === "::1" || (isIP(peer.address) === 4 && peer.address.startsWith("127.")))) {
+    throw new Error("Local plugin rewrite resolved outside loopback");
+  }
   const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
   headers.set("host", url.host);
   url.hostname = peer.family === 6 ? "[" + peer.address + "]" : peer.address;
