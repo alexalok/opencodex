@@ -23,6 +23,55 @@ test("projects only safe quota fields from provider snapshots", async () => {
   expect(second.providers.openai.accounts[0].id).toBe(body.providers.openai.accounts[0].id);
 });
 
+test("hub quota readers share owned snapshots and retain individual request admission", async () => {
+  const c = config();
+  const gate = Promise.withResolvers<void>();
+  let calls = 0;
+  let generation = 1;
+  const shared = { ...readers, openai: async () => {
+    calls++;
+    const owner = generation;
+    await gate.promise;
+    return Object.assign([...rows], { isCurrent: () => owner === generation });
+  } };
+  const first = handleHubQuota(request(), c, shared);
+  const second = handleHubQuota(request(), c, shared);
+  try {
+    expect((await handleHubQuota(request(), c, shared)).status).toBe(429);
+    expect(calls).toBe(1);
+  } finally { gate.resolve(); }
+  expect((await first).status).toBe(200);
+  expect((await second).status).toBe(200);
+  expect((await handleHubQuota(request(), c, shared)).status).toBe(200);
+  expect(calls).toBe(1);
+  generation++;
+  expect((await handleHubQuota(request(), c, shared)).status).toBe(200);
+  expect(calls).toBe(2);
+});
+
+test("cancelling one quota consumer preserves the other consumer's probe", async () => {
+  const c = config();
+  const gate = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  let probeSignal: AbortSignal | undefined;
+  const shared = { ...readers, openai: async (_config: OcxConfig, signal?: AbortSignal) => {
+    probeSignal = signal;
+    entered.resolve();
+    await gate.promise;
+    return rows;
+  } };
+  const cancel = new AbortController();
+  const first = handleHubQuota(new Request(request(), { signal: cancel.signal }), c, shared);
+  const second = handleHubQuota(request(), c, shared);
+  try {
+    await entered.promise;
+    cancel.abort();
+    await first;
+    expect(probeSignal?.aborted).toBe(false);
+  } finally { gate.resolve(); }
+  expect((await second).status).toBe(200);
+});
+
 test("honors provider restriction and rejects malformed or model scopes", async () => {
   const c = config(); c.apiKeys![0]!.allowedProviders = ["anthropic"];
   const body = await (await handleHubQuota(request(), c, readers)).json();
