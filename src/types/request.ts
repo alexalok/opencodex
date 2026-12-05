@@ -130,6 +130,8 @@ export interface OcxParsedRequest {
   _cursorConversationId?: string;
   /** Stable upstream client thread identity, used only to derive provider-scoped continuation ids. */
   _clientThreadId?: string;
+  /** Server-resolved caller for resource admission, including requests without conversation identity. */
+  _admissionPrincipalId?: string;
   /**
    * This request's OWN Codex thread id (`thread-id`), as opposed to `_clientThreadId`, which
    * carries `x-codex-parent-thread-id` and is therefore shared by every parallel child of one
@@ -226,6 +228,8 @@ export interface OcxParsedRequest {
    * (see src/responses/compaction.ts).
    */
   _compactionRequest?: boolean;
+  /** Proxy-authored summary prompt for raw Responses renderers; never read from the client. */
+  _routedCompactionPrompt?: string;
   /** Request-owned encoding of readable routed v2 retention; never used for native ciphertext. */
   _compactionRetention?: { encode(summary: string): string; commit(): void };
   /** Manual compaction moved to another provider: summarize portably even on a canonical ChatGPT target. */
