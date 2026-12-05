@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { describe, expect, test } from "bun:test";
 import { isCodexReserveRequestEligible } from "../../src/codex/loopback-target";
 import type { DataPlaneAdmission } from "../../src/server/auth-cors";
@@ -7,6 +8,8 @@ import { ACCESS, ACCOUNT, EXTERNAL, PROXY_KEY, reserveIngressFixture, type Count
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 
 type Credential = "dedicated" | "bearer" | "external";
+useFixtureInferenceDns(["chatgpt.com", "reserve-keyed.example.test"]);
+
 function headers(credential: Credential): Record<string, string> {
   if (credential === "bearer") return { authorization: `Bearer ${PROXY_KEY}` };
   return { "x-opencodex-api-key": PROXY_KEY,

@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, test } from "bun:test";
 import { createGoogleAdapter } from "../../src/adapters/google";
 import { providerConfigSeed } from "../../src/providers/derive";
@@ -12,6 +13,8 @@ import { handleResponses } from "../../src/server/responses/core";
 import { MODEL_ADAPTER_OVERRIDE_ALLOWED, type OcxConfig, type OcxProviderConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { withTestTranslatorBudget } from "../helpers/translator-budget";
+
+useFixtureInferenceDns(["custom.invalid", "opencode.ai"]);
 
 const MODEL = "gemini-4-argon-contributor";
 const ENDPOINT = `https://opencode.ai/inference/go/v1/models/${MODEL}`;
@@ -126,7 +129,7 @@ describe("OpenCode Go Gemini Responses dispatch", () => {
       releaseSpendHome = acquireOwnedSpendHome();
       const requests: Array<{ url: string; headers: Headers; body: any }> = [];
       globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-        requests.push({ url: String(input), headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) });
+        requests.push({ url: capturedInferenceUrl(input, init).href, headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) });
         const parts = requests.length === 1
           ? [{ functionCall: { id: "call_probe", name: "probe", args: { path: "src" } }, thoughtSignature: SIGNATURE }]
           : [{ text: "Done" }];
@@ -185,7 +188,7 @@ describe("OpenCode Go Gemini Responses dispatch", () => {
     releaseSpendHome = acquireOwnedSpendHome();
     const requests: Array<{ url: string; headers: Headers }> = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      requests.push({ url: String(input), headers: new Headers(init?.headers) });
+      requests.push({ url: capturedInferenceUrl(input, init).href, headers: new Headers(init?.headers) });
       return Response.json({ choices: [{ message: { role: "assistant", content: "ok" }, finish_reason: "stop" }] });
     }) as typeof fetch;
     const response = await handleResponses(new Request("http://localhost/v1/responses", {

@@ -469,7 +469,8 @@ export function checkForUpdate(
   const channel = requestedChannel ?? normalizeUpdateChannel(null, current);
   if (deps.forkRelease) {
     return { currentVersion: current, latestVersion: null, channel, installer, updateAvailable: false,
-      canUpdate: false, command: "", releaseNotesUrl: forkReleaseUrl, reason: "externally_managed" };
+      canUpdate: false, command: "", releaseNotesUrl: forkReleaseUrl,
+      reason: installer === "source" && !deps.managedReleaseDirectory?.() ? "source_checkout" : "externally_managed" };
   }
   const managedRelease = installer === "source" && deps.managedReleaseDirectory?.() === true;
   const latest = (installer === "source" && !managedRelease) || installer === "standalone" ? null : deps.latestVersion(channel);
