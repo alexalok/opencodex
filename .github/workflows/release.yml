@@ -1507,13 +1507,7 @@ jobs:
           release_info="$(gh release view "$release_tag" --json isDraft,assets)"
           RELEASE_INFO="$release_info" CHECK_FINAL=true node "$checker" > /dev/null
 
-          # A published release is immutable: GitHub rejects every later asset upload
-          # with HTTP 422, which is why v2.55.0 through v2.60.0 shipped with zero
-          # assets and left the desktop updater without anything to download. The
-          # release is therefore created as a draft and becomes public here, once the
-          # verified bundle is attached. The only edit permitted is this flip — the
-          # notes come from the run's validated notes file, written at creation or,
-          # for a draft a resumed run reused, refreshed from that run's file.
+          # GitHub freezes assets at publication. Publish only after every verified asset is attached.
           draft_state="$(gh release view "$release_tag" --json isDraft --jq .isDraft)"
           if [ "${GITHUB_REPOSITORY:-}" = alexalok/opencodex ]; then
             # Fork publication creates a lightweight tag directly at the approved commit.

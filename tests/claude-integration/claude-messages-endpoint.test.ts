@@ -43,7 +43,6 @@ import {
   nativeMainStartupGateSnapshot,
   waitForNativeMainStartupGate,
 } from "../../src/codex/native-profile-startup";
-
 import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 
 useFixtureInferenceDns(["chatgpt.com"]);
@@ -655,7 +654,6 @@ for (const [model, prependSystem, withSystem] of [
         return new Response(frames.join(""), { headers: { "Content-Type": "text/event-stream" } });
       },
     });
-    // This fixture serves HTTP/SSE only: refuse native WSS instead of reaching chatgpt.com.
     const originalWebSocket = globalThis.WebSocket;
     ownCleanup(() => { globalThis.WebSocket = originalWebSocket; });
     redirectCanonicalCodexTo(upstream.url.toString());

@@ -110,11 +110,15 @@ export function createCodexCliApplyFixture(root: string, platform: NodeJS.Platfo
     }
     // Pack both real local packages in one process, with a fresh npm cache
     // for each version. The archives still come from npm, not synthetic tar.
-    const packed = JSON.parse(privateNpm(root, ["pack", mainSource, backingSource,
-      "--json", "--pack-destination", root]).stdout);
-    if (!Array.isArray(packed) || packed.length !== 2) throw new Error("fixture npm pack did not return both packages");
+    // npm 12 keys JSON output by package name, which both versioned aliases share.
+    // The plain output lists one archive filename per input on both npm 11 and 12.
+    const packed = privateNpm(root, ["pack", mainSource, backingSource,
+      "--silent", "--pack-destination", root]).stdout.trim().split(/\r?\n/);
+    if (packed.length !== 2 || packed.some(name => basename(name) !== name || !name.endsWith(".tgz"))) {
+      throw new Error("fixture npm pack did not return both archive filenames");
+    }
     const archive = (index: number) => {
-      const path = join(root, packed[index].filename);
+      const path = join(root, packed[index]!);
       return { path, bytes: readFileSync(path) };
     };
     const main = archive(0), backing = archive(1);
