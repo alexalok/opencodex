@@ -9,7 +9,7 @@ if (!directory || !/^\d+\.\d+\.\d+$/.test(expectedVersion ?? "") || !bun) {
 }
 const cwd = realpathSync(directory);
 const manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
-if (manifest.name !== "@bitkyc08/opencodex" || manifest.version !== expectedVersion) {
+if (manifest.name !== "@bitkyc08/opencodex" || manifest.version !== expectedVersion || manifest.opencodexFork?.repository !== "alexalok/opencodex") {
   throw new Error("Unexpected release package identity or version");
 }
 const executable = realpathSync(bun);

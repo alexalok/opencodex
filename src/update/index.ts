@@ -43,7 +43,7 @@ import {
 import { handoffWindowsTrayForUpdate, planWindowsTrayUpdate } from "./tray-update-plan.mjs";
 import { withProcessRuntimeProvenance } from "../lib/bun-runtime";
 import { withoutSiblingMarker } from "../codex/sibling-start";
-import { packageVersion } from "../lib/package-version";
+import { forkRelease, forkReleaseUrl, packageVersion } from "../lib/package-version";
 import { isStandaloneModuleUrl } from "../lib/standalone";
 import { selfLaunchArgv } from "../lib/self-launch-argv";
 import { createLegacyUpdateSession, createOrchestratedChildSession, decodeOrchestratedExpect } from "./orchestrated-session.mjs";
@@ -464,6 +464,11 @@ async function resolvedRuntimeOwnership(): Promise<RuntimeOwnershipObservation> 
  * Bun binary.
  */
 export async function runUpdate(child?: Extract<OrchestratedChildArgs, { ok: true }>): Promise<void> {
+  if (forkRelease) {
+    console.error("Install a verified fork release from " + forkReleaseUrl);
+    process.exitCode = 10;
+    return;
+  }
   let session: ReturnType<typeof createOrchestratedChildSession> | undefined;
   if (child) {
     try {

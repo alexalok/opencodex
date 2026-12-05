@@ -25,3 +25,11 @@ this same upstream base in PR #42. Additional release hardening is pending.
 | 2.100.21 | Require explicit candidate-to-benchmark identity mappings for role assignment | 8dcf180a39 |
 | 2.100.22 | Stable unknown-budget row keys in the quota GUI | d34590dff7 |
 | 2.100.23 | Preserve telemetry privacy, reconnect state, and exclusive profile credential publication | 5f30569ea2, 717229eba3, 62e3593936, 2ab5985e15, 9d97126ea7, 93d304deb7 |
+
+## Release hardening
+
+Successive fork patches cover locked installation and fork-owned updates (.24),
+bounded request-body reads (.25), reproducible desktop tooling (.26),
+key-scoped linked usage (.27), paired session revalidation (.28), direct
+inference peer validation (.29), and public native-stream inactivity budgets
+(.30). Review and qualification apply to the final merged source.

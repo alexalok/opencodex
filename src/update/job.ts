@@ -1,3 +1,4 @@
+import { forkRelease, forkReleaseUrl } from "../lib/package-version";
 import { guardedRun, guardedSpawnSync, materializeMutationData } from "./mutation-guard.mjs";
 import type { ChildProcess } from "node:child_process";
 import { probeSpawn, probeSpawnSync } from "./mutation-guard.mjs";
@@ -133,6 +134,7 @@ export interface StartUpdateJobDeps {
 }
 
 const defaultCheckDeps: UpdateCheckDeps = {
+  forkRelease,
   currentVersion,
   detectInstall,
   detectInstallOwnership,
@@ -472,6 +474,10 @@ export function checkForUpdate(
   const ownership = deps.detectInstallOwnership?.();
   const installer = ownership?.installer ?? deps.detectInstall();
   const channel = requestedChannel ?? normalizeUpdateChannel(null, current);
+  if (deps.forkRelease) {
+    return { currentVersion: current, latestVersion: null, channel, installer, updateAvailable: false,
+      canUpdate: false, command: "", releaseNotesUrl: forkReleaseUrl, reason: "externally_managed" };
+  }
   const managedRelease = installer === "source" && deps.managedReleaseDirectory?.() === true;
   const latest = (installer === "source" && !managedRelease) || installer === "standalone" ? null : deps.latestVersion(channel);
   const updateAvailable = !!latest && isNewer(latest, current, channel);

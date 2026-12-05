@@ -1,3 +1,4 @@
+import { forkRelease } from "../lib/package-version";
 import { checkForUpdate, type UpdateCheckResult } from "./job";
 import { currentVersion, defaultUpdateTag, detectInstall, detectInstallOwnership, miseUpdateCommand, type Channel, type Installer } from "./index";
 import { isSourceBuildVersion, readVersionCache, REFRESH_INTERVAL_MS, writeFreshVersionCache } from "./notify";
@@ -14,6 +15,7 @@ export interface RefreshDeps {
   current: () => string;
   install: () => Installer;
   ownership: typeof detectInstallOwnership;
+  forkRelease?: boolean;
   managedReleaseDirectory: () => boolean;
   guidance: typeof miseUpdateCommand;
   read: typeof readVersionCache;
@@ -24,6 +26,7 @@ export interface RefreshDeps {
 }
 
 const defaults: RefreshDeps = {
+  forkRelease,
   now: Date.now,
   lookup: latestVersionAsync,
   current: currentVersion,
@@ -35,7 +38,7 @@ const defaults: RefreshDeps = {
   write: writeFreshVersionCache,
   setTimer: setTimeout,
   clearTimer: clearTimeout,
-  disabled: () => process.env.OCX_DISABLE_UPDATE_CHECK === "1",
+  disabled: () => forkRelease || process.env.OCX_DISABLE_UPDATE_CHECK === "1",
 };
 
 export function createRefreshScheduler(deps: RefreshDeps = defaults) {
@@ -128,12 +131,13 @@ export function createRefreshScheduler(deps: RefreshDeps = defaults) {
       const ownership = deps.ownership();
       const installer = ownership.installer;
       const managedRelease = installer === "source" && deps.managedReleaseDirectory();
-      const latest = managedRelease
+      const latest = deps.forkRelease ? null : managedRelease
         ? await lookup(tag, "npm", false)
         : installer === "source" || installer === "standalone" || installer === "mise"
           ? null
           : await lookup(tag, installer, false);
       return checkForUpdate(tag, {
+        forkRelease: deps.forkRelease,
         currentVersion: deps.current,
         detectInstall: () => installer,
         detectInstallOwnership: () => ownership,

@@ -1,6 +1,7 @@
 import type { Channel, Installer, InstallOwnership } from "./index";
 
 export interface UpdateCheckDeps {
+  forkRelease?: boolean;
   currentVersion: () => string;
   detectInstall: () => Installer;
   detectInstallOwnership?: () => InstallOwnership;

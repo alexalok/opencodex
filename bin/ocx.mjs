@@ -1339,6 +1339,11 @@ if (updateHelpRequested) {
   process.exit(0);
 }
 
+if (process.argv[2] === "update" && JSON.parse(readFileSync(join(here, "..", "package.json"), "utf8")).opencodexFork?.repository === "alexalok/opencodex") {
+  console.error("Install a verified fork release from https://github.com/alexalok/opencodex/releases");
+  process.exit(10);
+}
+
 // `ocx update --desktop` updates a Windows Desktop installation through its bundled ocx.exe (#8246).
 // This launcher only ever runs a package installation, so it refuses before any package update.
 if (process.argv[2] === "update" && process.argv.slice(3).includes("--desktop")) {
