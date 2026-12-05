@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,6 +8,8 @@ import { handleResponses, handleResponsesCompact } from "../../src/server/respon
 import type { OcxProviderConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { baseCompactionBody, compactionRequest, completedPayload, removeCompactionFixture } from "../helpers/compaction-routing-fixtures";
+
+useFixtureInferenceDns(["chatgpt.com", "api.openai.com"]);
 
 const metadataKey = "internal_chat_message_metadata_passthrough";
 const message = { type: "message", role: "user", content: [{ type: "input_text", text: "Retain the policy fixture task." }] };
@@ -49,7 +52,7 @@ describe("native compact gateway serialization policy", () => {
     const calls: { url: string; body: Record<string, unknown> }[] = [];
     globalThis.fetch = (async (url, init) => {
       const body = JSON.parse(String(init?.body));
-      calls.push({ url: String(url), body });
+      calls.push({ url: capturedInferenceUrl(url, init).href, body });
       if (rejects(body.input)) return Response.json({ error: { message: "Strict gateway policy fixture rejected input." } }, { status: 400 });
       return String(url).endsWith("/compact")
         ? Response.json({ object: "response.compaction", output: [compactItem] })

@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { clearComboSelectionState, clearComboTargetCooldowns, coolComboTarget, comboUnavailableDiagnostics } from "../../src/combos";
 import { clearKeyCooldowns } from "../../src/providers/key-failover";
@@ -7,6 +8,8 @@ import { handleResponses } from "../../src/server/responses/core";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns();
 
 // #7965: combo_unavailable keeps its public code and carries a machine-readable cause class and
 // target counts, never a new error code, combo id, provider name or upstream text.

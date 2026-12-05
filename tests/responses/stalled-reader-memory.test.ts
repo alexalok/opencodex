@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as passthroughCompletion from "../../src/server/responses/passthrough-completion";
 import * as snapshotRepair from "../../src/server/responses-snapshot-repair";
@@ -10,6 +11,8 @@ import { setRelayPlatformForTests } from "../../src/server/responses/passthrough
 import { LINK_TURN_HEADER, bindLinkTurnChild, linkTurnPacesReads, notifyLinkTurnFinal, observeLinkTurnExpansion, registerLinkTurnToken, type LinkTurnObserver } from "../../src/server/link-turn";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns(["fixture.test"]);
 
 // #8601: every relayed Remote Link turn (its observer asks for pacedReads, with the link WebSocket feature on or off) reads
 // its upstream body only as its client drains. Every other request keeps the shared pipeline's inspection read-ahead

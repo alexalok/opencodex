@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { applyAutoReviewEffort, isApprovalReviewRequest } from "../../src/server/responses/auto-review-effort";
 import { handleResponses } from "../../src/server/responses";
@@ -6,6 +7,8 @@ import { configSchema } from "../../src/config/schema/config-schema";
 import { sanitizeAutoReviewForLoad } from "../../src/config/load-degrade";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import type { OcxConfig, OcxParsedRequest } from "../../src/types";
+
+useFixtureInferenceDns();
 
 const guardian = { "x-openai-subagent": "guardian" };
 const turn = (source = "guardian_review") => JSON.stringify({ request_kind: "turn", thread_source: source });

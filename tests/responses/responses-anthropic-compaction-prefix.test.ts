@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,6 +19,8 @@ import type { AdapterEvent, OcxConfig, OcxParsedRequest } from "../../src/types"
 import { withTestTranslatorBudget } from "../helpers/translator-budget";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { drainCompactionResponseState, installCompactionRoutingAclFixture, removeCompactionFixture } from "../helpers/compaction-routing-fixtures";
+
+useFixtureInferenceDns(["api.anthropic.com", "chatgpt.com", "fixture.invalid"]);
 
 const tools = [{ name: "read", description: "Read a file", parameters: { type: "object", properties: {} } }];
 function applyEffects(preserveCompactionPrefix: boolean, hosted = false, toolChoice: unknown = "auto") {
@@ -313,7 +316,7 @@ describe("Anthropic compaction through Responses delivery", () => {
     cfg.webSearchSidecar = { backend: "exa", exaApiKey: "synthetic-search-key" };
     const seen: Array<{ tools: Array<{ name: string }>; system: unknown; tool_choice: unknown; messages: unknown[] }> = [];
     globalThis.fetch = (async (input, init) => {
-      if (!String(input).startsWith("https://api.anthropic.com/")) throw new Error("Neither turn may search");
+      if (!capturedInferenceUrl(input, init).href.startsWith("https://api.anthropic.com/")) throw new Error("Neither turn may search");
       const wire = JSON.parse(String(init?.body));
       seen.push(wire);
       return upstream(wire.stream === true);
@@ -355,7 +358,7 @@ describe("Anthropic compaction through Responses delivery", () => {
     }) as Awaited<ReturnType<typeof openAiSidecar.resolveFirstUsableOpenAiSidecar>>);
     const seen: Array<{ tools: Array<{ name: string }>; system: unknown; tool_choice: unknown; messages: unknown[] }> = [];
     globalThis.fetch = (async (input, init) => {
-      if (!String(input).startsWith("https://api.anthropic.com/")) throw new Error("Neither turn may search");
+      if (!capturedInferenceUrl(input, init).href.startsWith("https://api.anthropic.com/")) throw new Error("Neither turn may search");
       const wire = JSON.parse(String(init?.body));
       seen.push(wire);
       return upstream(wire.stream === true);
@@ -406,7 +409,7 @@ describe("Anthropic compaction through Responses delivery", () => {
     const wires: Array<{ tools: unknown[]; system: unknown; tool_choice?: unknown }> = [];
     let sidecarSends = 0;
     globalThis.fetch = (async (input, init) => {
-      if (!String(input).startsWith("https://api.anthropic.com/")) {
+      if (!capturedInferenceUrl(input, init).href.startsWith("https://api.anthropic.com/")) {
         sidecarSends++;
         throw new Error("Neither turn may dispatch a search sidecar");
       }
