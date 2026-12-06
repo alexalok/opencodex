@@ -182,5 +182,15 @@
       "desktop/scripts/linux-packaged-e2e.ts": "9ca92352668ff881c85caea44a9b4747bedc7e2d",
       "scripts/git-repository-env.ts": "267950490fffb4c48d9adb90bdcf5a873733b324"
     }
+  },
+  {
+    "kind": "service",
+    "version": 1,
+    "files": {
+      ".github/workflows/service-lifecycle.yml": "2f481fe6b8bb921793e8fbe6fc9ce434ff4096fd",
+      ".github/actions/setup-project-bun/action.yml": "cf28f6f9d4385d69784f4e3610914f6952ce789d",
+      ".github/scripts/fork-release.cjs": "7c8b193af88ae3caf3e45f66546f24204c20b39b",
+      ".github/scripts/release-history.cjs": "012776de33949efeb1f43204360ce37211579521"
+    }
   }
 ]
