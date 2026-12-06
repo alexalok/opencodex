@@ -24,7 +24,7 @@ import { withUpstreamHttpVersion } from "../../lib/upstream-http-version";
 import { providerTlsFetch } from "../../lib/provider-tls-profile";
 import { inheritPassiveKeyProof, markPassiveKeyTransparent } from "../../lib/passive-key-fetch-proof";
 import type { CodexWsQuotaObserver } from "./codex-ws-metadata";
-import { needsDirectInferencePin, pinInferenceRequest } from "../../lib/pinned-inference-request";
+import { dispatchPinnedInference, needsDirectInferencePin, pinInferenceRequest } from "../../lib/pinned-inference-request";
 import { configuredOutboundFetch } from "../../lib/proxy-env";
 import { hasUpstreamRewriters, isLoopbackUrl, rewriteUpstream } from "../../plugins/upstream-hooks";
 import {
@@ -80,7 +80,7 @@ export function physicalSendObserverInit(observer: AccountAutoPauseObserver | un
     onFinalSend?.(destination === target, headers);
   } } : {};
 }
-export function physicalSendGuardInit(guard: (destination: string, headers: Headers) => void): Record<symbol, unknown> {
+export function physicalSendGuardInit(guard: (destination: string, headers: Headers, afterDns: boolean) => void): Record<symbol, unknown> {
   return { [PHYSICAL_SEND_GUARD]: guard };
 }
 // One WS attempt and its HTTP fallback are one logical physical-send receipt.
@@ -279,21 +279,23 @@ export function sendWithConnectionPolicy(
     ...(decide || redirectedToLoopback ? { [EGRESS_DECIDED]: true } : {}),
     ...{ [UPSTREAM_REWRITTEN]: true, [LOOPBACK_REWRITE]: redirectedToLoopback ? target : undefined },
   };
-  const send = (destination: typeof input, transportInit: RequestInit) => {
+  const send = (destination: typeof input, transportInit: RequestInit, afterDns = false, fallback = false) => {
     assertSendAdmission();
-    (init as Record<symbol, ((destination: string, headers: Headers) => void) | undefined> | undefined)?.[PHYSICAL_SEND_GUARD]?.(target, headers);
+    (init as Record<symbol, ((destination: string, headers: Headers, afterDns: boolean) => void) | undefined> | undefined)?.[PHYSICAL_SEND_GUARD]?.(target, headers, afterDns);
     // Final headers, after plugin rewrites: an upstream can only echo what it received here, so the
     // request log refuses any diagnostic that repeats one of these values (see request-log-terminal-status).
     outboundCredentials().remember(headers);
     const signal = sendInit.signal ?? (input instanceof Request ? input.signal : undefined);
     if (signal?.aborted) return Promise.reject(signal.reason);
-    (init as Record<symbol, ((body: BodyInit | null | undefined) => void) | undefined> | undefined)?.[PHYSICAL_DISPATCH]?.(body);
-    (init as Record<symbol, ((destination: string, headers: Headers) => void) | undefined> | undefined)?.[PHYSICAL_SEND_OBSERVER]?.(target, headers);
+    if (!fallback) {
+      (init as Record<symbol, ((body: BodyInit | null | undefined) => void) | undefined> | undefined)?.[PHYSICAL_DISPATCH]?.(body);
+      (init as Record<symbol, ((destination: string, headers: Headers) => void) | undefined> | undefined)?.[PHYSICAL_SEND_OBSERVER]?.(target, headers);
+    }
     return physicalFetch(destination, transportInit);
   };
   if (pinProvider && egress && needsDirectInferencePin(new URL(target), sendInit, egress.providerName)) {
     return pinInferenceRequest(input, sendInit, egress.providerName, pinProvider, redirectedToLoopback)
-      .then(pinned => send(pinned.input, pinned.init));
+      .then(pinned => dispatchPinnedInference(pinned, send));
   }
   return send(input, sendInit);
 }

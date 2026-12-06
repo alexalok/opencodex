@@ -12,7 +12,7 @@ export async function pinInferenceRequest(
   providerName: string,
   provider: Pick<OcxProviderConfig, "allowPrivateNetwork">,
   loopbackRewrite = false,
-): Promise<{ input: string | Request; init: RequestInit }> {
+): Promise<{ input: string | Request; init: RequestInit; alternatives: string[] }> {
   const url = new URL(input instanceof Request ? input.url : input);
   const signal = init.signal ?? (input instanceof Request ? input.signal : undefined);
   signal?.throwIfAborted();
@@ -31,20 +31,26 @@ export async function pinInferenceRequest(
     lookup.clear();
   }
   signal?.throwIfAborted();
-  const peer = result.addresses.find(answer => answer.family === 4) ?? result.addresses[0];
-  if (!peer || !isIP(peer.address)) throw new Error("Missing validated inference address");
-  if (loopbackRewrite && !(peer.address === "::1" || (isIP(peer.address) === 4 && peer.address.startsWith("127.")))) {
-    throw new Error("Local plugin rewrite resolved outside loopback");
-  }
+  const peers = [...result.addresses].sort((a, b) => a.family - b.family);
+  if (!peers.length) throw new Error("Missing validated inference address");
+  const destinations = peers.map(peer => {
+    if (isIP(peer.address) !== peer.family) throw new Error("Invalid inference address");
+    if (loopbackRewrite && !(peer.address === "::1" || (peer.family === 4 && peer.address.startsWith("127.")))) {
+      throw new Error("Local plugin rewrite resolved outside loopback");
+    }
+    const destination = new URL(url);
+    destination.hostname = peer.family === 6 ? "[" + peer.address + "]" : peer.address;
+    return destination.href;
+  });
   const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
   if (!headers.has("host")) headers.set("host", url.host);
-  url.hostname = peer.family === 6 ? "[" + peer.address + "]" : peer.address;
   const transportInit = init as RequestInit & { tls?: Record<string, unknown> };
   const tls = url.protocol === "https:" && !isIP(result.hostname)
     ? { tls: { ...transportInit.tls, serverName: result.hostname } } : {};
   const pinnedInit = { ...init, ...tls, headers, proxy: false as const, redirect: "manual" as const, keepalive: false };
   return {
-    input: input instanceof Request ? new Request(url, input) : url.href,
+    input: input instanceof Request ? new Request(destinations[0], input) : destinations[0],
+    alternatives: destinations.slice(1),
     init: pinnedInit,
   };
 }
@@ -58,4 +64,25 @@ export function needsDirectInferencePin(url: URL, init: RequestInit | undefined,
   if (canonical && URL.canParse(canonical) && new URL(canonical).origin === url.origin) return false;
   // IP literals have no second DNS decision. The config validator already classifies them.
   return (url.protocol === "http:" || url.protocol === "https:") && !isIP(url.hostname.replace(/^\[|\]$/g, ""));
+}
+
+/** Retry only a failed connection, before any HTTP bytes could reach the peer. */
+export async function dispatchPinnedInference(
+  pinned: Awaited<ReturnType<typeof pinInferenceRequest>>,
+  send: (input: string | Request, init: RequestInit, afterDns: boolean, fallback: boolean) => Promise<Response>,
+): Promise<Response> {
+  const { input, init, alternatives } = pinned;
+  let destination = input;
+  for (let index = 0; ; index++) {
+    try {
+      return await send(destination, init, true, index > 0);
+    } catch (error) {
+      const next = alternatives[index];
+      const code = (error as { code?: string } | null)?.code;
+      if (!next || !code || !["ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH"].includes(code)
+        || init.body instanceof ReadableStream || (input instanceof Request && input.body)) throw error;
+      init.signal?.throwIfAborted();
+      destination = input instanceof Request ? new Request(next, input) : next;
+    }
+  }
 }
