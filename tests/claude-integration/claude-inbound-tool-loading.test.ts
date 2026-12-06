@@ -13,10 +13,13 @@ import { parseRequest } from "../../src/responses/parser";
 import { configSchema } from "../../src/config/schema/config-schema";
 import { salvageConfigCandidate } from "../../src/config/salvage";
 import { noteSubagentModelFailure, resetSubagentModelFallbackStateForTests } from "../../src/codex/subagent-model-fallback";
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns();
 
 const model = "gateway/gpt-test";
 const enabled = { appendOnlyToolLoadingModels: [model] };
-const configBase = { defaultProvider: "gateway", providers: { gateway: { adapter: "openai-responses", baseUrl: "https://example.com/v1", apiKey: "synthetic-fixture" } } };
+const configBase = { defaultProvider: "gateway", providers: { gateway: { adapter: "openai-responses", baseUrl: "https://gateway.example/v1", apiKey: "synthetic-fixture" } } };
 const tool = (name: string, deferred = false) => ({ name, description: name, input_schema: { type: "object", properties: {} }, ...(deferred ? { defer_loading: true } : {}) });
 const search = (id: string, names: string[]) => [
   { role: "assistant", content: [{ type: "tool_use", id, name: "ToolSearch", input: { query: names.join(",") } }] },
@@ -215,7 +218,8 @@ describe("append-only tools at the actual Messages HTTP boundary", () => {
     test(`the ${authMode} Responses wire retains chronological definitions and returns the discovered call`, async () => {
       const captured: any[] = [];
       globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
-        expect(String(url)).toBe("https://example.com/v1/responses");
+        expect(String(url)).toBe("https://203.0.113.8/v1/responses");
+        expect(new Headers(init?.headers).get("host")).toBe("gateway.example");
         captured.push(JSON.parse(String(init?.body)));
         return Response.json({ id: "resp_tool_loading", object: "response", status: "completed",
           output: [{ type: "function_call", id: "fc_lookup", call_id: "call_lookup", name: "lookup", arguments: "{}" }],
@@ -308,7 +312,8 @@ describe("append-only tools at the actual Messages HTTP boundary", () => {
       resetSubagentModelFallbackStateForTests();
       const captured: any[] = [];
       globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
-        expect(String(url)).toBe("https://fallback.example/v1/responses");
+        expect(String(url)).toBe("https://203.0.113.8/v1/responses");
+        expect(new Headers(init?.headers).get("host")).toBe("fallback.example");
         captured.push(JSON.parse(String(init?.body)));
         return Response.json({ id: "resp_late_fallback", object: "response", status: "completed",
           output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "ok" }] }],
@@ -342,7 +347,8 @@ describe("append-only tools at the actual Messages HTTP boundary", () => {
     resetSubagentModelFallbackStateForTests();
     const captured: any[] = [];
     globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
-      expect(String(url)).toBe("https://fallback.example/v1/chat/completions");
+      expect(String(url)).toBe("https://203.0.113.8/v1/chat/completions");
+        expect(new Headers(init?.headers).get("host")).toBe("fallback.example");
       captured.push(JSON.parse(String(init?.body)));
       const chunk = { id: "chat_fallback", object: "chat.completion.chunk", model: "test-model",
         choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: "stop" }] };

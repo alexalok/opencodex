@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   MEMORY_MODEL_TARGET_UNAVAILABLE_CODE,
@@ -18,6 +19,8 @@ import type { ServerWebSocket } from "bun";
 import { createWebsocketHandler } from "../../src/server/index/websocket-handler";
 import type { ServeOptionsContext } from "../../src/server/index/serve-options";
 import type { WsData } from "../../src/server/ws-bridge";
+
+useFixtureInferenceDns();
 
 const originalFetch = globalThis.fetch;
 /** The spend-journal writer lease is taken by startServer, so a bare handler call needs one. */

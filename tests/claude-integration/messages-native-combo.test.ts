@@ -21,6 +21,10 @@ import { handleResponses } from "../../src/server/responses/core";
 import { createProtocolEnvelope } from "../../src/protocols/envelope";
 import { createTranslatorBudget } from "../../src/lib/translator-budget";
 
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns();
+
 type Rec = Record<string, unknown>;
 const source = {
   model: "combo/waterfall", max_tokens: 64, top_k: 7,
@@ -48,7 +52,7 @@ let previousHome: string | undefined;
 let codex: IsolatedCodexHome;
 let releaseSpend: () => void;
 let fetchMock: ReturnType<typeof spyOn<typeof globalThis, "fetch">>;
-let seen: { url: string; body: Rec; headers: Headers }[];
+let seen: { host: string; body: Rec; headers: Headers }[];
 let answer: (body: Rec, native: boolean) => Response;
 
 beforeEach(() => {
@@ -66,8 +70,9 @@ beforeEach(() => {
     const request = new Request(input, init);
     if (new URL(request.url).hostname === "127.0.0.1") return physicalFetch(request);
     const body = await request.json() as Rec;
-    seen.push({ url: request.url, body, headers: request.headers });
-    const native = ["api.anthropic.com", "compatible.fixture.invalid"].includes(new URL(request.url).hostname);
+    const host = request.headers.get("host") ?? new URL(request.url).hostname;
+    seen.push({ host, body, headers: request.headers });
+    const native = ["api.anthropic.com", "compatible.example"].includes(host);
     if (native) return answer(body, true);
     return Response.json({ id: "resp_backup", object: "response", status: "completed", model: "fallback",
       output: [{ id: "msg_backup", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: "fallback reply", annotations: [] }] }],
@@ -86,7 +91,7 @@ afterEach(async () => {
 function config(on = true): OcxConfig {
   return { port: 0, defaultProvider: "anth", providers: {
     anth: { adapter: "anthropic", baseUrl: "https://api.anthropic.com", authMode: "key", apiKey: "fixture-managed-key", models: ["claude-sonnet-4-6"] },
-    backup: { adapter: "openai-responses", baseUrl: "https://backup.fixture.invalid/v1", authMode: "key", apiKey: "fixture-backup-key", models: ["fallback"] },
+    backup: { adapter: "openai-responses", baseUrl: "https://backup.example/v1", authMode: "key", apiKey: "fixture-backup-key", models: ["fallback"] },
   }, combos: { waterfall: { strategy: "failover", targets: [{ provider: "anth", model: "claude-sonnet-4-6" }, { provider: "backup", model: "fallback" }] } },
   protocols: { rollout: { managedMessagesNative: on } } };
 }
@@ -130,7 +135,7 @@ describe("native Messages candidates in a combo", () => {
         const { text } = await send({ tools: [] });
         expect(refused).toBe(true);
         expect(text.includes("fallback reply")).toBe(replayable);
-        expect(seen.map(entry => new URL(entry.url).hostname)).toEqual(replayable ? ["api.anthropic.com", "backup.fixture.invalid"] : ["api.anthropic.com"]);
+        expect(seen.map(entry => entry.host)).toEqual(replayable ? ["api.anthropic.com", "backup.example"] : ["api.anthropic.com"]);
       } finally { spy.mockRestore(); }
     });
   }
@@ -157,7 +162,7 @@ describe("native Messages candidates in a combo", () => {
         const { text } = await send({ stream: streamed, tools: [] });
         expect(refused).toBe(1);
         expect(text).not.toContain("fallback reply");
-        expect(seen.map(entry => new URL(entry.url).hostname)).toEqual(["api.anthropic.com"]);
+        expect(seen.map(entry => entry.host)).toEqual(["api.anthropic.com"]);
       } finally { spy.mockRestore(); }
     });
   }
@@ -174,7 +179,7 @@ describe("native Messages candidates in a combo", () => {
       answer = () => stream(prelude + refusal + textStart + textDelta + terminal);
       const { text } = await send({ config: settings, stream: streamed });
       expect(text).not.toContain("fallback reply");
-      expect(seen.map(entry => new URL(entry.url).hostname)).toEqual(["api.anthropic.com"]);
+      expect(seen.map(entry => entry.host)).toEqual(["api.anthropic.com"]);
     });
     test(`error followed by an incomplete ping frame cannot replay (${streamed ? "stream" : "fold"})`, async () => {
       answer = () => new Response(new ReadableStream<Uint8Array>({
@@ -187,25 +192,25 @@ describe("native Messages candidates in a combo", () => {
       }), { headers: { "content-type": "text/event-stream" } });
       const { text } = await send({ stream: streamed });
       expect(text).not.toContain("fallback reply");
-      expect(seen.map(entry => new URL(entry.url).hostname)).toEqual(["api.anthropic.com"]);
+      expect(seen.map(entry => entry.host)).toEqual(["api.anthropic.com"]);
     });
     test(`error followed by an empty named content frame cannot replay (${streamed ? "stream" : "fold"})`, async () => {
       answer = () => stream(prelude + refusal + "event: content_block_start\ndata:\n\n");
       const { text } = await send({ stream: streamed });
       expect(text).not.toContain("fallback reply");
-      expect(seen.map(entry => new URL(entry.url).hostname)).toEqual(["api.anthropic.com"]);
+      expect(seen.map(entry => entry.host)).toEqual(["api.anthropic.com"]);
     });
     test(`error followed by empty data cannot replay (${streamed ? "stream" : "fold"})`, async () => {
       answer = () => stream(prelude + refusal + "data:\n\n");
       const { text } = await send({ stream: streamed });
       expect(text).not.toContain("fallback reply");
-      expect(seen.map(entry => new URL(entry.url).hostname)).toEqual(["api.anthropic.com"]);
+      expect(seen.map(entry => entry.host)).toEqual(["api.anthropic.com"]);
     });
     test(`complete ping after an error remains replayable (${streamed ? "stream" : "fold"})`, async () => {
       answer = () => stream(prelude + refusal + frame("ping"));
       const { text } = await send({ stream: streamed });
       expect(text).toContain("fallback reply");
-      expect(seen.map(entry => new URL(entry.url).hostname)).toEqual(["api.anthropic.com", "backup.fixture.invalid"]);
+      expect(seen.map(entry => entry.host)).toEqual(["api.anthropic.com", "backup.example"]);
     });
   }
   test("canonical child preserves source system/messages/tools/cache prefix and managed auth", async () => {
@@ -236,7 +241,7 @@ describe("native Messages candidates in a combo", () => {
       answer = () => new Response(prelude + refusal, { headers: { "content-type": "Text/Event-Stream" } });
       const { text } = await send({ stream: streamed });
       expect(text).toContain("fallback reply");
-      expect(seen.map(entry => new URL(entry.url).hostname)).toEqual(["api.anthropic.com", "backup.fixture.invalid"]);
+      expect(seen.map(entry => entry.host)).toEqual(["api.anthropic.com", "backup.example"]);
     });
   }
   test("pre-output streamed refusal falls back without leaking rejected child's prelude", async () => {
@@ -245,7 +250,7 @@ describe("native Messages candidates in a combo", () => {
     expect(response.status).toBe(200);
     expect(text).toContain("fallback reply");
     expect(text).not.toContain("overloaded_error");
-    expect(seen.map(entry => new URL(entry.url).hostname)).toEqual(["api.anthropic.com", "backup.fixture.invalid"]);
+    expect(seen.map(entry => entry.host)).toEqual(["api.anthropic.com", "backup.example"]);
     expect(rows).toHaveLength(1);
     expect(rows[0]!.attempts).toHaveLength(2);
     expect(rows[0]!.attempts![0]!.usage).toMatchObject({ cacheReadInputTokens: 9 });
@@ -309,7 +314,7 @@ describe("native Messages candidates in a combo", () => {
       answer = () => stream(prelude + refusal);
       const { text } = await send({ tools: [...source.tools, tool] });
       expect(text).toContain(portable ? "fallback reply" : "overloaded_error");
-      expect(seen.map(entry => new URL(entry.url).hostname)).toEqual(portable ? ["api.anthropic.com", "backup.fixture.invalid"] : ["api.anthropic.com"]);
+      expect(seen.map(entry => entry.host)).toEqual(portable ? ["api.anthropic.com", "backup.example"] : ["api.anthropic.com"]);
     });
   }
   for (const name of ["advisor", undefined, "", 42]) test(`an inline system-message tool declaration (name ${JSON.stringify(name)}) never falls back to a translated child`, async () => {
@@ -319,14 +324,14 @@ describe("native Messages candidates in a combo", () => {
     const { text } = await send({ messages: [addition, ...source.messages] });
     expect(seen[0]!.body.messages).toEqual([addition, ...source.messages]);
     expect(text).toContain("overloaded_error");
-    expect(seen.map(entry => new URL(entry.url).hostname)).toEqual(["api.anthropic.com"]);
+    expect(seen.map(entry => entry.host)).toEqual(["api.anthropic.com"]);
   });
   for (const clearAt of [undefined, "never", "end_of_turn"]) test(`withdrawing a top-level tool inline (clear_at ${clearAt ?? "unset"}) never falls back to a translated child`, async () => {
     const removal = { role: "system", ...(clearAt ? { clear_at: clearAt } : {}), content: [{ type: "tool_removal", tool: { type: "tool_reference", name: "lookup" } }] };
     answer = () => stream(prelude + refusal);
     const { text } = await send({ messages: [removal, ...source.messages] });
     expect(text).toContain("overloaded_error");
-    expect(seen.map(entry => new URL(entry.url).hostname)).toEqual(["api.anthropic.com"]);
+    expect(seen.map(entry => entry.host)).toEqual(["api.anthropic.com"]);
   });
   test("a permanently withdrawn inline-only definition may still fall back to a translated child", async () => {
     const definition = { name: "inline_only", description: "inline", input_schema: { type: "object" } };
@@ -335,7 +340,7 @@ describe("native Messages candidates in a combo", () => {
     answer = () => stream(prelude + refusal);
     const { text } = await send({ messages: [addition, removal, ...source.messages] });
     expect(text).toContain("fallback reply");
-    expect(seen.map(entry => new URL(entry.url).hostname)).toEqual(["api.anthropic.com", "backup.fixture.invalid"]);
+    expect(seen.map(entry => entry.host)).toEqual(["api.anthropic.com", "backup.example"]);
   });
   test("non-streaming caller retains exact native body and one final row", async () => {
     const { response, text, rows } = await send({ stream: false });
@@ -482,7 +487,7 @@ describe("native Messages candidates in a combo", () => {
   });
   test("real HTTP ingress preserves Messages fields for a compatible key-auth combo child", async () => {
     const settings = config();
-    settings.providers.anth!.baseUrl = "https://compatible.fixture.invalid/v1";
+    settings.providers.anth!.baseUrl = "https://compatible.example/v1";
     const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: request => handleClaudeMessages(
       request, settings, { model: "", provider: "" }, { requestId: `http-${crypto.randomUUID()}`, start: Date.now() },
     ) });
@@ -498,7 +503,7 @@ describe("native Messages candidates in a combo", () => {
   });
   for (const transport of ["bearer", "x-api-key"] as const) test(`compatible combo uses its own ${transport} credential`, async () => {
     const settings = config();
-    settings.providers.anth!.baseUrl = "https://compatible.fixture.invalid/v1";
+    settings.providers.anth!.baseUrl = "https://compatible.example/v1";
     settings.providers.anth!.apiKeyTransport = transport;
     const { response, rows } = await send({ config: settings });
     expect(response.status).toBe(200);
@@ -509,20 +514,20 @@ describe("native Messages candidates in a combo", () => {
   });
   test("compatible pre-output failure replays the original body to the first-party sibling", async () => {
     const settings = config();
-    settings.providers.compat = { ...settings.providers.anth!, baseUrl: "https://compatible.fixture.invalid/v1", apiKey: "fixture-compatible-key" };
+    settings.providers.compat = { ...settings.providers.anth!, baseUrl: "https://compatible.example/v1", apiKey: "fixture-compatible-key" };
     settings.combos!.waterfall!.targets = [{ provider: "compat", model: "claude-sonnet-4-6" }, { provider: "anth", model: "claude-sonnet-4-6" }];
     answer = () => seen.length === 1 ? stream(prelude + refusal) : stream(prelude + textStart + textDelta + terminal);
     const { response, text, rows } = await send({ config: settings });
     expect(response.status).toBe(200);
     expect(text).toContain("native reply");
-    expect(seen.map(entry => new URL(entry.url).hostname)).toEqual(["compatible.fixture.invalid", "api.anthropic.com"]);
+    expect(seen.map(entry => entry.host)).toEqual(["compatible.example", "api.anthropic.com"]);
     expect(seen.map(entry => entry.headers.get("x-api-key"))).toEqual(["fixture-compatible-key", "fixture-managed-key"]);
     expect(seen.map(entry => entry.body)).toEqual([{ ...source, model: "claude-sonnet-4-6", stream: true }, { ...source, model: "claude-sonnet-4-6", stream: true }]);
     expect(rows[0]!.spend).toMatchObject({ sends: 2 });
   });
   test("compatible child refuses opaque-state loss before sending under reject", async () => {
     const settings = config();
-    settings.providers.anth!.baseUrl = "https://compatible.fixture.invalid/v1";
+    settings.providers.anth!.baseUrl = "https://compatible.example/v1";
     settings.combos!.waterfall!.targets = [{ provider: "anth", model: "claude-sonnet-4-6" }];
     settings.protocols!.unrepresentable = "reject";
     const messages = [...source.messages, { role: "assistant", content: [{ type: "redacted_thinking", data: "fixture-opaque" }] }];
@@ -532,7 +537,7 @@ describe("native Messages candidates in a combo", () => {
   });
   test("a compatible failure replays original opaque state to a first-party sibling", async () => {
     const settings = config();
-    settings.providers.compat = { ...settings.providers.anth!, baseUrl: "https://compatible.fixture.invalid/v1" };
+    settings.providers.compat = { ...settings.providers.anth!, baseUrl: "https://compatible.example/v1" };
     settings.combos!.waterfall!.targets = [{ provider: "compat", model: "claude-sonnet-4-6" }, { provider: "anth", model: "claude-sonnet-4-6" }];
     const messages = [...source.messages, { role: "assistant", content: [{ type: "redacted_thinking", data: "fixture-opaque" }, { type: "text", text: "fixture" }] }];
     answer = () => seen.length === 1 ? stream(prelude + refusal) : stream(prelude + textStart + textDelta + terminal);
@@ -544,14 +549,14 @@ describe("native Messages candidates in a combo", () => {
   });
   test("compatible child drops caller betas outside its allowlist", async () => {
     const settings = config();
-    settings.providers.anth!.baseUrl = "https://compatible.fixture.invalid/v1";
+    settings.providers.anth!.baseUrl = "https://compatible.example/v1";
     await send({ config: settings, headers: { "anthropic-beta": "interleaved-thinking-2025-05-14,fixture-unlisted-beta-2099-02-02" } });
     expect(seen).toHaveLength(1);
     expect(seen[0]!.headers.get("anthropic-beta")).toBeNull();
   });
   test("compatible child enforces caller scope before a send", async () => {
     const settings = config();
-    settings.providers.anth!.baseUrl = "https://compatible.fixture.invalid/v1";
+    settings.providers.anth!.baseUrl = "https://compatible.example/v1";
     settings.apiKeys = [{ id: "caller", name: "fixture", key: "ocx_data_" + "c".repeat(40), createdAt: "2026-01-01T00:00:00.000Z", allowedProviders: ["backup"] }];
     settings.combos!.waterfall!.targets = [{ provider: "anth", model: "claude-sonnet-4-6" }];
     const { response } = await send({ config: settings, admission: { kind: "configured", keyId: "caller", source: "dedicated" } });
@@ -560,14 +565,14 @@ describe("native Messages candidates in a combo", () => {
   });
   test("OAuth builder refuses a compatible destination independently", async () => {
     const { buildAnthropicMessagesPassthroughRequest } = await import("../../src/adapters/anthropic/passthrough");
-    const provider = { ...config().providers.anth!, authMode: "oauth" as const, baseUrl: "https://compatible.fixture.invalid/v1", apiKey: "synthetic-oauth-token" };
+    const provider = { ...config().providers.anth!, authMode: "oauth" as const, baseUrl: "https://compatible.example/v1", apiKey: "synthetic-oauth-token" };
     expect(() => buildAnthropicMessagesPassthroughRequest(provider, "claude-sonnet-4-6", source)).toThrow("only to api.anthropic.com");
     expect(seen).toHaveLength(0);
   });
   test("compatible combo rotates its key after authentication failure", async () => {
     const { saveConfig } = await import("../../src/config");
     const settings = config();
-    settings.providers.anth!.baseUrl = "https://compatible.fixture.invalid/v1";
+    settings.providers.anth!.baseUrl = "https://compatible.example/v1";
     settings.providers.anth!.apiKeyPool = [{ id: "k1", key: "fixture-managed-key", addedAt: 1 }, { id: "k2", key: "fixture-second-key", addedAt: 2 }];
     settings.combos!.waterfall!.targets = [{ provider: "anth", model: "claude-sonnet-4-6" }];
     saveConfig(settings);
@@ -584,7 +589,7 @@ describe("native Messages candidates in a combo", () => {
     const { routeConcreteModel } = await import("../../src/router");
     const { createRequestExecutionBudget } = await import("../../src/lib/request-execution-budget");
     const settings = config();
-    settings.providers.anth!.baseUrl = "https://compatible.fixture.invalid/v1";
+    settings.providers.anth!.baseUrl = "https://compatible.example/v1";
     settings.protocols!.unrepresentable = "reject";
     const target = { provider: "anth", model: "claude-sonnet-4-6" };
     const makeLanes = () => createComboProtocolLanes({ source: { inbound: "messages", envelope: createProtocolEnvelope({ inbound: "messages", body: source, translatorBudget: createTranslatorBudget() }), dispatchNativeChild: async () => new Response() },
@@ -672,14 +677,14 @@ describe("native Messages candidates in a combo", () => {
     answer = () => stream(prelude + refusal);
     const { text } = await send({ tools: [...source.tools, { type: "web_fetch_20250910", name: "web_fetch" }] });
     expect(text).not.toContain("fallback reply");
-    expect(seen.map(entry => new URL(entry.url).hostname)).toEqual(["api.anthropic.com"]);
+    expect(seen.map(entry => entry.host)).toEqual(["api.anthropic.com"]);
   });
   test("a restricted web_search falls back only to a child that carries its restriction", async () => {
     answer = () => stream(prelude + refusal);
     const restricted = [...source.tools, { type: "web_search_20250305", name: "web_search", allowed_domains: ["example.com"] }];
     const blocked = await send({ tools: restricted });
     expect(blocked.text).not.toContain("fallback reply");
-    expect(seen.map(entry => new URL(entry.url).hostname)).toEqual(["api.anthropic.com"]);
+    expect(seen.map(entry => entry.host)).toEqual(["api.anthropic.com"]);
     seen = [];
     clearComboTargetCooldowns();
     const open = await send({ tools: [...source.tools, { type: "web_search_20250305", name: "web_search" }] });
@@ -692,7 +697,7 @@ describe("native Messages candidates in a combo", () => {
     settings.combos!.waterfall!.targets = [{ provider: "anth", model: "claude-sonnet-4-6" }, { provider: "pinned", model: "claude-sonnet-4-6" }];
     answer = (_body, _native) => seen.length === 1 ? stream(prelude + refusal) : stream(prelude + textStart + textDelta + terminal);
     const bridged = await send({ config: settings, tools: restricted });
-    expect(seen.map(entry => new URL(entry.url).hostname)).toEqual(["api.anthropic.com", "api.anthropic.com"]);
+    expect(seen.map(entry => entry.host)).toEqual(["api.anthropic.com", "api.anthropic.com"]);
     expect(seen[1]!.body.tools).toContainEqual(expect.objectContaining({ type: "web_search_20250305", allowed_domains: ["example.com"] }));
     expect(bridged.response.status).toBe(200);
   });
@@ -780,7 +785,7 @@ describe("native Messages candidates in a combo", () => {
         method: "POST", headers, body: JSON.stringify({ ...source, stream: false }),
       }), settings, { model: "", provider: "" }, { requestId, start: Date.now() });
       // Counted twice, the native send would leave the two-send root no room for the fallback.
-      expect(seen.map(entry => new URL(entry.url).hostname)).toEqual(["api.anthropic.com", "backup.fixture.invalid"]);
+      expect(seen.map(entry => entry.host)).toEqual(["api.anthropic.com", "backup.example"]);
       expect(workflowBudgetSnapshot("native-messages-root")?.sends).toBe(2);
     } finally { bindWorkflowBudgetConfig(null); resetWorkflowBudgetsForTest(); }
   });

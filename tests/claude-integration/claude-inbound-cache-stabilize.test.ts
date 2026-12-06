@@ -12,6 +12,10 @@ import { beforeEach, afterEach, describe, expect, test } from "bun:test";
 import { stabilizeClaudeInstructionsForPromptCache } from "../../src/claude/inbound-cache-stabilize";
 import { anthropicToResponsesTranslation } from "../../src/claude/inbound";
 
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns();
+
 const TASKCREATE_NUDGE = [
   "The task tools haven't been used recently. If you're working on tasks that would benefit from tracking, consider using TaskCreate to add them.",
   "Only use these if relevant to the current work. This is just a gentle reminder - ignore if not applicable.",
@@ -423,7 +427,8 @@ describe("Messages operator opt-in at the outbound boundary", () => {
   async function outbound(system: string, enabled?: boolean) {
     const captured: Array<Record<string, unknown>> = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      expect(String(input)).toBe("https://prefix.example/v1/responses");
+      expect(String(input)).toBe("https://203.0.113.8/v1/responses");
+      expect(new Headers(init?.headers).get("host")).toBe("prefix.example");
       captured.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
       return Response.json({ id: "resp_prefix", object: "response", status: "completed",
         output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "ok" }] }],

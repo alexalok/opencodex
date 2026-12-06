@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,6 +16,8 @@ import { handleResponses } from "../../src/server/responses/core";
 import type { OcxConfig, OcxProviderConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["first.example.test", "second.example.test"]);
 
 type Rec = Record<string, any>;
 const MODEL = "deepseek-v4.1-flash";
@@ -63,7 +66,7 @@ test.each([false, true])("bridge Combo retains bearer-only loopback principal th
   };
   const outbound: Array<{ provider: string; body: Rec }> = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
+    const url = capturedInferenceUrl(input, init);
     expect(["first.example.test", "second.example.test"]).toContain(url.hostname);
     const provider = url.hostname.split(".")[0]!;
     const headers = new Headers(init?.headers);

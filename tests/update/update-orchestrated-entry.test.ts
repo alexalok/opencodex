@@ -1,3 +1,4 @@
+import { createRegistryCheckout, registryPackageManifest } from "../helpers/registry-package-manifest";
 import { expect, test } from "bun:test";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -68,8 +69,7 @@ if (process.env.OCX_FIXTURE_OVERRUN === '1' && process.argv.includes('--yes')) {
       'markerPath: join(configDir(), "update-orchestrated.json"), timeoutMs: process.env.OCX_FIXTURE_TIMEOUT ? 1000 : 180000, authorizeMutation:');
     if (supervisedLauncher === timedLauncher) throw new Error("installer timeout injection point missing");
     writeFileSync(launcher, supervisedLauncher);
-    const manifest = JSON.parse(readFileSync(repoPath("package.json"), "utf8")); manifest.version = "2.0.0";
-    writeFileSync(join(pkg, "package.json"), JSON.stringify(manifest));
+    writeFileSync(join(pkg, "package.json"), registryPackageManifest("2.0.0"));
     symlinkSync(repoPath("node_modules"), join(pkg, "node_modules"));
     writeFileSync(join(home, "config.json"), JSON.stringify({ port: 1 }));
     const executable = Bun.which("node"); if (!executable) throw new Error("Node required");
@@ -237,7 +237,7 @@ test.skipIf(process.platform === "win32")("identity probe is passive through bot
   try {
     cpSync(repoPath("src"), join(pkg, "src"), { recursive: true });
     cpSync(repoPath("bin"), join(pkg, "bin"), { recursive: true });
-    cpSync(repoPath("package.json"), join(pkg, "package.json"));
+    writeFileSync(join(pkg, "package.json"), registryPackageManifest());
     symlinkSync(repoPath("node_modules"), join(pkg, "node_modules"));
     writeFileSync(join(home, "config.json"), JSON.stringify({ port: 1 }));
     const backup = join(root, "node_modules/@bitkyc08/.ocx-backup-fixture/opencodex");
@@ -294,13 +294,14 @@ test.skipIf(process.platform === "win32")("authorized npm launcher child writes 
 
 test("authorized child reaches Bun update preflight while internal flags without authorization are rejected", async () => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "ocx-child-entry-")));
+  const checkout = createRegistryCheckout(root);
   const home = join(root, "home"), codex = join(root, "codex"), result = join(root, "result.json");
   mkdirSync(home); mkdirSync(codex); assertNotRealHomeUnderTest(home);
-  const expectValue = encodeOrchestratedExpect({ home, cliRoot: repoPath(), servingRoot: null, runtimePid: null, planToken: "a".repeat(43) });
+  const expectValue = encodeOrchestratedExpect({ home, cliRoot: checkout, servingRoot: null, runtimePid: null, planToken: "a".repeat(43) });
   const args = ["update", "--version", "99.0.0", "--orchestrated-expect", expectValue, "--orchestrated-result", result];
   const run = async (authorized: boolean, launcher: "bun" | "node" = "bun") => {
     const capability = authorized ? issueOrchestratedResultCapability(result).capability : undefined;
-    const entry = launcher === "bun" ? [process.execPath, repoPath("src/cli/index.ts")] : [Bun.which("node")!, repoPath("bin/ocx.mjs")];
+    const entry = launcher === "bun" ? [process.execPath, join(checkout, "src/cli/index.ts")] : [Bun.which("node")!, join(checkout, "bin/ocx.mjs")];
     const proc = Bun.spawn([...entry, ...args], { cwd: root, stdout: "pipe", stderr: "pipe",
       env: { ...process.env, HOME: root, USERPROFILE: root, OPENCODEX_HOME: home, CODEX_HOME: codex,
         OCX_TEST_HOME_GUARD: "1", OCX_REAL_HOME: process.env.OCX_REAL_HOME ?? homedir(),
@@ -329,8 +330,7 @@ test.skipIf(process.platform === "win32")("Bun-global apply runs the real child 
   writeFileSync(join(ocxHome, "config.json"), JSON.stringify({ port: 1, hostname: "127.0.0.1" }));
   cpSync(repoPath("src"), join(pkg, "src"), { recursive: true });
   cpSync(repoPath("bin"), join(pkg, "bin"), { recursive: true });
-  const manifest = JSON.parse(readFileSync(repoPath("package.json"), "utf8")); manifest.version = "2.0.0";
-  writeFileSync(join(pkg, "package.json"), JSON.stringify(manifest));
+  writeFileSync(join(pkg, "package.json"), registryPackageManifest("2.0.0"));
   symlinkSync(repoPath("node_modules"), join(pkg, "node_modules"));
   writeFileSync(join(path, "npm"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "$OCX_FIXTURE_LOG"\nprintf 'CAP=%s\\n' "\${OCX_UPDATE_RESULT_CAPABILITY:-none}" >> "$OCX_FIXTURE_LOG"\ncase "$*" in *dist.integrity*) printf 'sha512-YWJj\\n';; *) if [ -e "$OCX_FIXTURE_PKG/tag-queried" ]; then printf '2.2.0\\n'; else : > "$OCX_FIXTURE_PKG/tag-queried"; printf '2.1.0\\n'; fi;; esac\n`);
   chmodSync(join(path, "npm"), 0o755);
@@ -453,7 +453,7 @@ test.skipIf(process.platform === "win32")("npm-shaped launcher plans without rep
   writeFileSync(join(ocxHome, "config.json"), JSON.stringify({ port: 1 }));
   cpSync(repoPath("src"), join(pkg, "src"), { recursive: true });
   cpSync(repoPath("bin"), join(pkg, "bin"), { recursive: true });
-  cpSync(repoPath("package.json"), join(pkg, "package.json"));
+  writeFileSync(join(pkg, "package.json"), registryPackageManifest());
   mkdirSync(join(pkg, "node_modules"));
   for (const name of readdirSync(repoPath("node_modules"))) {
     if (name !== "bun") symlinkSync(repoPath("node_modules", name), join(pkg, "node_modules", name));
@@ -538,12 +538,13 @@ test("the Node launcher classifies orchestration before package-manager update a
 
 test("malformed and unsupported internal orchestration is rejected before legacy update", async () => {
   const root = mkdtempSync(join(tmpdir(), "ocx-update-help-"));
+  const checkout = createRegistryCheckout(root);
   const home = join(root, "ocx"), codex = join(root, "codex");
   mkdirSync(home); mkdirSync(codex); assertNotRealHomeUnderTest(home);
   const node = Bun.which("node");
   if (!node) throw new Error("Node is required to test the published launcher");
   try {
-    for (const [executable, entry] of [[node, repoPath("bin/ocx.mjs")], [process.execPath, repoPath("src/cli/index.ts")]]) {
+    for (const [executable, entry] of [[node, join(checkout, "bin/ocx.mjs")], [process.execPath, join(checkout, "src/cli/index.ts")]]) {
     for (const args of [["--plan", "--json", "--help"], ["--version", "99.0.0", "--orchestrated-result", join(root, "result.json")]]) {
     const proc = Bun.spawn([executable!, entry!, "update", ...args], {
       cwd: root, stdout: "pipe", stderr: "pipe",

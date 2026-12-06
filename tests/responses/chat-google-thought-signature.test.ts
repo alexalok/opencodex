@@ -6,6 +6,7 @@
  * Responses wire uses): the proxy must surface it on the answer and read it back on the next turn,
  * on both the direct-encoder lane and the bridge lane.
  */
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +18,8 @@ import type { OcxConfig } from "../../src/types";
 import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["chat.example.test", "generativelanguage.googleapis.com"]);
 
 const GEMINI_ORIGIN = "https://generativelanguage.googleapis.com";
 const SIGNATURE = "CiQB0e2Kb7xQ9Zt0SignatureFixtureAAAA==";
@@ -41,7 +44,7 @@ beforeEach(() => {
   otherBodies = [];
   resetThoughtSignatureReplayForTests();
   globalThis.fetch = (async (input, init) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
+    const url = capturedInferenceUrl(input, init);
     if (url.origin === GEMINI_ORIGIN && url.pathname.startsWith("/v1beta/models/")) {
       upstreamBodies.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}"));
       const payload = {

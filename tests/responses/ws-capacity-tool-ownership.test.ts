@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { ServerWebSocket } from "bun";
 import { clearComboSelectionState, clearComboTargetCooldowns } from "../../src/combos";
@@ -15,6 +16,8 @@ import type { WsData } from "../../src/server/ws-bridge";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
+
+useFixtureInferenceDns(["api.x.ai", "cli-chat-proxy.grok.com"]);
 
 type Frame = Record<string, any>;
 type Handler = ReturnType<typeof createWebsocketHandler>;
@@ -51,7 +54,7 @@ beforeEach(() => {
   globalThis.fetch = (async (input, init) => {
     const body = JSON.parse(String(init?.body)) as Frame;
     outbound.push(body);
-    return upstream(body, new URL(input instanceof Request ? input.url : String(input)));
+    return upstream(body, capturedInferenceUrl(input, init));
   }) as typeof fetch;
   clearRequestLogsForTests();
   expect(codexWebSocketAdmissionMetrics().active).toBe(0);

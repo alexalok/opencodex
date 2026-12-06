@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +21,8 @@ import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { createTestTranslatorBudget } from "../helpers/translator-budget";
 
 type Rec = Record<string, any>;
+useFixtureInferenceDns(["api.x.ai", "chat-reasoning.invalid"]);
+
 const THOUGHT = "FIXTURE_RAW_REASONING";
 const ANSWER = "FIXTURE_ANSWER";
 const originalFetch = globalThis.fetch;
@@ -41,7 +44,7 @@ beforeEach(() => {
   inlineTags = false;
   sidecar = undefined;
   globalThis.fetch = (async (input, init) => {
-    expect(String(input)).toBe("https://chat-reasoning.invalid/v1/chat/completions");
+    expect(capturedInferenceUrl(input, init).href).toBe("https://chat-reasoning.invalid/v1/chat/completions");
     bodies.push(String(init?.body));
     if (JSON.parse(bodies.at(-1)!).stream !== true) return Response.json({
       choices: [{ index: 0, message: { role: "assistant", content: ANSWER, reasoning_content: THOUGHT }, finish_reason: "stop" }],
@@ -253,7 +256,7 @@ describe("Chat raw reasoning delivery without upstream opt-in (#7750)", () => {
     cfg.providers.fixture!.adapter = "openai-responses";
     saveConfig(cfg);
     globalThis.fetch = (async (input, init) => {
-      expect(String(input)).toBe("https://chat-reasoning.invalid/v1/responses");
+      expect(capturedInferenceUrl(input, init).href).toBe("https://chat-reasoning.invalid/v1/responses");
       bodies.push(String(init?.body));
       return new Response([
         { type: "response.output_text.delta", item_id: "msg_fixture", output_index: 0, content_index: 0, delta: ANSWER },

@@ -1,4 +1,5 @@
 import { createHmac, randomBytes } from "node:crypto";
+import { admitHubQuotaRequest, readHubQuota } from "./hub-quota-probes";
 import { hubQuotaReaders, MAX_HUB_QUOTA_ACCOUNTS, type HubQuotaAccount, type HubQuotaReaders, type HubQuotaSnapshot } from "./hub-quota-snapshot";
 import type { OcxConfig, OcxApiKeyEntry } from "../types";
 import { isAllowedRequestOrigin, resolveDataPlaneAdmissionSecret, type RequestPolicyView } from "./auth-cors";
@@ -58,22 +59,22 @@ export async function handleHubQuota(req: Request, config: OcxConfig, readers: H
   if (key instanceof Response) return key;
   if (!isAllowedRequestOrigin(req, policy)) return reply({ error: "Origin rejected" }, 403);
   if (new URL(req.url).search) return reply({ error: "Query parameters not supported" }, 400);
+  const release = admitHubQuotaRequest(key.id);
+  if (!release) return reply({ error: "Quota reader busy" }, 429);
+  try { return await readAuthorizedQuota(req, config, readers, policy, key); }
+  finally { release(); }
+}
+
+async function readAuthorizedQuota(req: Request, config: OcxConfig, readers: HubQuotaReaders, policy: RequestPolicyView, key: OcxApiKeyEntry): Promise<Response> {
   const scope = JSON.stringify([key.id, key.allowedProviders, key.allowedModels]);
   const states = providerNames.map(provider => enabled(config, key, provider));
   const sources = providerNames.map(provider => config.providers[provider]);
   const snapshots = await Promise.all(providerNames.map(async (provider, index): Promise<{ enabled: boolean; rows: HubQuotaSnapshot; error?: string }> => {
     if (!states[index]) return { enabled: false, rows: [] };
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const controller = new AbortController();
-    const signal = AbortSignal.any([req.signal, controller.signal]);
     try {
-      const rows = await Promise.race([
-        readers[provider](config, signal),
-        new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error("Quota unavailable")); }, 20_000); }),
-      ]);
+      const rows = await readHubQuota(config, provider, readers[provider], req.signal);
       return { enabled: true, rows };
     } catch { return { enabled: true, rows: [], error: "Quota unavailable" }; }
-    finally { clearTimeout(timer); }
   }));
   // No await between this admission recheck and response publication.
   if (config.runtimeRole !== "hub") return reply({ error: "Not found" }, 404);

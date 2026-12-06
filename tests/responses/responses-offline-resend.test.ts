@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, expect, spyOn, test } from "bun:test";
 import {
   createOfflineResendWait, offlineResendProbeUrl, resolveOfflineResendWaitMs, setOfflineResendDependenciesForTests,
@@ -12,6 +13,8 @@ import { handleResponses } from "../../src/server/responses";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns(["api.x.ai"]);
 
 // #7958: an opt-in wait (default off) for reachability after a pre-connect DNS/connect failure,
 // then one resend under the existing send budget.
@@ -181,7 +184,7 @@ for (const [label, offlineResendWaitSec, expected] of [
     if (expected.status === 200) expect(await response.text()).toContain("BACK_ONLINE");
     // The resend is logged as its own recovery, not a connection reset, and opens a fresh socket.
     expect(logCtx.activeAttempt?.recoveryKinds ?? []).toEqual([...expected.recoveryKinds]);
-    if (expected.sends === 2) expect(keepalive).toEqual([undefined, false]);
+    if (expected.sends === 2) expect(keepalive).toEqual([false, false]);
   });
 }
 test("a translated Chat route waits and resends once when opted in", async () => {
@@ -208,7 +211,7 @@ test("a translated Chat route waits and resends once when opted in", async () =>
   expect(sends).toBe(2);
   expect(await response.text()).toContain("BACK_ONLINE");
   expect(logCtx.activeAttempt?.recoveryKinds).toEqual(["offline-resend"]);
-  expect(keepalive).toEqual([undefined, false]);
+  expect(keepalive).toEqual([false, false]);
 });
 
 // A proxied send resolves the proxy's name, not the provider's, so that is the name the wait probes.
@@ -439,8 +442,8 @@ test("a combo fails over instead of waiting once per target", async () => {
   release = acquireOwnedSpendHome();
   const { lookups } = probes(0);
   const hosts: string[] = [];
-  globalThis.fetch = (async (input: string | URL | Request) => {
-    const host = new URL(input instanceof Request ? input.url : String(input)).host;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const host = capturedInferenceUrl(input, init).host;
     hosts.push(host);
     if (host === "down.example") throw offline();
     return Response.json(completed);

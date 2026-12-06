@@ -1,3 +1,6 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+useFixtureInferenceDns(["api.anthropic.com", "chatgpt.com", "fixture.invalid"]);
+
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -330,7 +333,7 @@ describe("Anthropic compaction through Responses delivery", () => {
     cfg.webSearchSidecar = { backend: "exa", exaApiKey: "synthetic-search-key" };
     const seen: Array<{ tools: Array<{ name: string }>; system: unknown; tool_choice: unknown; messages: unknown[] }> = [];
     globalThis.fetch = (async (input, init) => {
-      if (!String(input).startsWith("https://api.anthropic.com/")) throw new Error("Neither turn may search");
+      if (!capturedInferenceUrl(input, init).href.startsWith("https://api.anthropic.com/")) throw new Error("Neither turn may search");
       const wire = JSON.parse(String(init?.body));
       seen.push(wire);
       return upstream(wire.stream === true);
@@ -372,7 +375,7 @@ describe("Anthropic compaction through Responses delivery", () => {
     }) as Awaited<ReturnType<typeof openAiSidecar.resolveFirstUsableOpenAiSidecar>>);
     const seen: Array<{ tools: Array<{ name: string }>; system: unknown; tool_choice: unknown; messages: unknown[] }> = [];
     globalThis.fetch = (async (input, init) => {
-      if (!String(input).startsWith("https://api.anthropic.com/")) throw new Error("Neither turn may search");
+      if (!capturedInferenceUrl(input, init).href.startsWith("https://api.anthropic.com/")) throw new Error("Neither turn may search");
       const wire = JSON.parse(String(init?.body));
       seen.push(wire);
       return upstream(wire.stream === true);
@@ -447,7 +450,7 @@ describe("Anthropic compaction through Responses delivery", () => {
     const wires: Array<{ tools: unknown[]; system: unknown; tool_choice?: unknown }> = [];
     let sidecarSends = 0;
     globalThis.fetch = (async (input, init) => {
-      if (!String(input).startsWith("https://api.anthropic.com/")) {
+      if (!capturedInferenceUrl(input, init).href.startsWith("https://api.anthropic.com/")) {
         sidecarSends++;
         throw new Error("Neither turn may dispatch a search sidecar");
       }

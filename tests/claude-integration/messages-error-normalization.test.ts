@@ -6,6 +6,10 @@ import { createTestTranslatorBudget } from "../helpers/translator-budget";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import type { AdapterEvent, OcxConfig } from "../../src/types";
 
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns();
+
 const sentinel = "zq7Vb2LmN4pX9tR1sK8wD3fH6jY0cA5e";
 const input = { model: "claude-sonnet-4-6", max_tokens: 16, messages: [{ role: "user", content: "fixture" }], stream: false };
 function contained(text: string) {

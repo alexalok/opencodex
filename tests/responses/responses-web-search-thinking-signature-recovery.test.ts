@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,6 +16,8 @@ import type { RequestLogContext } from "../../src/server/request-log";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["anthropic.example.test", "other-anthropic.example.test", "api.anthropic.com"]);
 
 const originalFetch = globalThis.fetch;
 const originalHome = process.env.OPENCODEX_HOME;
@@ -105,7 +108,7 @@ function transport(answer: (index: number, init?: RequestInit) => Response | Pro
   const bodies: string[] = [];
   const queries: string[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = input instanceof Request ? input.url : String(input);
+    const url = capturedInferenceUrl(input, init).href;
     if (url === "https://api.exa.ai/search") {
       queries.push(String(init?.body));
       return Response.json({ results: [{ title: "fixture", url: "https://fixture.example.test", text: "retained search result" }] });

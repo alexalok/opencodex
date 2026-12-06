@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { hasUnreadableEncryptedAgentTask, sanitizeEncryptedContentInPlace } from "../../src/server/responses/encrypted-payload";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as retry from "../../src/lib/upstream-retry";
@@ -32,6 +33,8 @@ import {
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { createAgentTaskRecoveryFixture } from "../helpers/agent-task-recovery-fixture";
 import { resolveCachedAgentTaskRecoveryWithResult } from "../../src/server/responses/agent-task-recovery-cache";
+
+useFixtureInferenceDns(["relay.example.test", "chatgpt.com"]);
 
 test("fixture rejects a foreign recovery before it can advance this case's counter", async () => {
   const fixture = caseFixture;
@@ -350,7 +353,7 @@ describe("agent task recovery (opt-in, default off)", () => {
       let request: unknown = null;
       globalThis.fetch = (async (input, init) => {
         request = {
-          url: String(input),
+          url: capturedInferenceUrl(input, init).href,
           method: init?.method,
           headers: [...new Headers(init?.headers).entries()]
             .filter(([name]) => name !== "x-grok-req-id")
@@ -412,8 +415,8 @@ describe("agent task recovery (opt-in, default off)", () => {
 
   test("baseline: encrypted routed task still fails when recovery returns no assignment", async () => {
     const fetchedUrls: string[] = [];
-    globalThis.fetch = (async (input) => {
-      fetchedUrls.push(String(input));
+    globalThis.fetch = (async (input, init) => {
+      fetchedUrls.push(capturedInferenceUrl(input, init).href);
       return new Response("event: error\ndata: {}\n\n", { status: 200 });
     }) as typeof fetch;
 
@@ -452,7 +455,7 @@ describe("agent task recovery (opt-in, default off)", () => {
       const fetchedUrls: string[] = [];
       let forwardedInput: unknown;
       globalThis.fetch = (async (url, init) => {
-        fetchedUrls.push(String(url));
+        fetchedUrls.push(capturedInferenceUrl(url, init).href);
         const body = JSON.parse(String(init?.body)) as { input?: unknown };
         forwardedInput = body.input;
         return providerResponse();
@@ -482,7 +485,7 @@ describe("agent task recovery (opt-in, default off)", () => {
     const fetchedUrls: string[] = [];
     let forwardedInput: unknown;
     globalThis.fetch = (async (url, init) => {
-      fetchedUrls.push(String(url));
+      fetchedUrls.push(capturedInferenceUrl(url, init).href);
       forwardedInput = (JSON.parse(String(init?.body)) as { input?: unknown }).input;
       return providerResponse();
     }) as typeof fetch;
@@ -508,7 +511,7 @@ describe("agent task recovery (opt-in, default off)", () => {
     const fetchedUrls: string[] = [];
     let forwardedInput: unknown;
     globalThis.fetch = (async (url, init) => {
-      fetchedUrls.push(String(url));
+      fetchedUrls.push(capturedInferenceUrl(url, init).href);
       forwardedInput = (JSON.parse(String(init?.body)) as { input?: unknown }).input;
       return providerResponse();
     }) as typeof fetch;
@@ -554,7 +557,7 @@ describe("agent task recovery (opt-in, default off)", () => {
     const fetchedUrls: string[] = [];
     const forwardedBodies: string[] = [];
     globalThis.fetch = (async (input, init) => {
-      fetchedUrls.push(String(input));
+      fetchedUrls.push(capturedInferenceUrl(input, init).href);
       const raw = typeof init?.body === "string" ? init.body : "";
       forwardedBodies.push(raw);
       if (String(input).includes("chatgpt.com")) {
@@ -964,8 +967,8 @@ describe("agent task recovery (opt-in, default off)", () => {
       },
     };
     const fetchedUrls: string[] = [];
-    globalThis.fetch = (async (input) => {
-      fetchedUrls.push(String(input));
+    globalThis.fetch = (async (input, init) => {
+      fetchedUrls.push(capturedInferenceUrl(input, init).href);
       throw new Error("every upstream call must fail");
     }) as typeof fetch;
 

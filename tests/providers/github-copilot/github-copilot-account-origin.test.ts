@@ -13,6 +13,10 @@ import { removeTreeWithRetry } from "../../helpers/remove-tree";
 import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
 import { stubbedProviderFetch } from "../../helpers/catalog-provider-fetch";
 
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns(["a.githubcopilot.com", "b.githubcopilot.com"]);
+
 const ACCOUNT_A_ORIGIN = "https://a.githubcopilot.com";
 const ACCOUNT_B_ORIGIN = "https://b.githubcopilot.com";
 const COPILOT_TOKEN_URL = "https://api.github.com/copilot_internal/v2/token";
@@ -219,7 +223,7 @@ function installFetch(options: {
   const modelsRequests: { origin: string }[] = [];
   let refreshSwitched = false;
   globalThis.fetch = (async (input, init) => {
-    const url = input instanceof Request ? input.url : String(input);
+    const url = capturedInferenceUrl(input, init).href;
     if (url === COPILOT_TOKEN_URL) {
       if (options.switchOn === "refresh" && options.switchToAccountId && !refreshSwitched) {
         refreshSwitched = true;
@@ -371,7 +375,7 @@ describe("GitHub Copilot bearer/origin snapshot atomicity", () => {
     cfg.defaultProvider = "fixture";
     cfg.providers = { fixture: {
       adapter: path === "responses" ? "openai-responses" : "openai-chat", authMode: "key",
-      baseUrl: "https://fixture.invalid/v1", apiKey: "synthetic-a", models: ["model"],
+      baseUrl: "https://fixture.example/v1", apiKey: "synthetic-a", models: ["model"],
       apiKeyPool: [{ id: "a", key: "synthetic-a" }, { id: "b", key: "synthetic-b" }],
     } };
     if (path === "image") {
@@ -461,7 +465,7 @@ describe("GitHub Copilot bearer/origin snapshot atomicity", () => {
     const sent: string[] = [];
     const bodies: Array<{ messages: Array<{ role: string }> }> = [];
     globalThis.fetch = (async (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
+      const url = capturedInferenceUrl(input, init);
       if (url.hostname === "api.exa.ai") return Response.json({ results: [] });
       if (!url.hostname.endsWith(".githubcopilot.com")) throw new Error("Unexpected fixture request");
       if (url.pathname === "/models") {
@@ -490,7 +494,7 @@ describe("GitHub Copilot bearer/origin snapshot atomicity", () => {
   test("a key removed during pacing is never dispatched", async () => {
     const cfg = config("chat");
     cfg.defaultProvider = "fixture";
-    cfg.providers = { fixture: { adapter: "openai-chat", authMode: "key", baseUrl: "https://fixture.invalid/v1", apiKey: "synthetic-a" } };
+    cfg.providers = { fixture: { adapter: "openai-chat", authMode: "key", baseUrl: "https://fixture.example/v1", apiKey: "synthetic-a" } };
     beforePacingReturns = async () => { delete cfg.providers.fixture; };
     let sends = 0;
     globalThis.fetch = (async () => { sends++; return successResponse("chat"); }) as typeof fetch;

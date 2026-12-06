@@ -352,7 +352,8 @@ export async function readBoundedJsonRequestBody(
     : undefined;
   let raw: Uint8Array;
   try {
-    raw = await readRequestBodyBytesCapped(req.body, maxBytes, options?.signal ?? req.signal);
+    const uploadSignal = AbortSignal.any([options?.signal ?? req.signal, AbortSignal.timeout(300_000)]);
+    raw = await readRequestBodyBytesCapped(req.body, maxBytes, uploadSignal);
   } finally {
     releaseReservation?.();
   }

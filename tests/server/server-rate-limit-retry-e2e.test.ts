@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -39,6 +40,8 @@ afterEach(() => {
   clearKeyCooldowns();
 });
 
+useFixtureInferenceDns(["llmapi.blsc.cn", "passthrough.test"]);
+
 const okChatCompletion = JSON.stringify({
   id: "chatcmpl-ratelimit",
   object: "chat.completion",
@@ -61,7 +64,7 @@ describe("server same-target 429 retry (end-to-end)", () => {
     const seenBodies: string[] = [];
     const seenHeaders: string[][] = [];
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url === "https://llmapi.blsc.cn/chat/completions") {
         seenBodies.push(String(init?.body));
         seenHeaders.push(
@@ -122,7 +125,7 @@ describe("server same-target 429 retry (end-to-end)", () => {
     const originalFetch = globalThis.fetch;
     let sends = 0;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url === "https://llmapi.blsc.cn/chat/completions") {
         sends += 1;
         return new Response(JSON.stringify({ error: { message: "rate limited" } }), {
@@ -169,7 +172,7 @@ describe("server same-target 429 retry (end-to-end)", () => {
     const originalFetch = globalThis.fetch;
     let sends = 0;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url === "https://llmapi.blsc.cn/chat/completions") {
         sends += 1;
         return new Response(JSON.stringify({ error: { message: "rate limited" } }), {
@@ -214,7 +217,7 @@ describe("server same-target 429 retry (end-to-end)", () => {
     const originalFetch = globalThis.fetch;
     const seenAuth: string[] = [];
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url === "https://llmapi.blsc.cn/chat/completions") {
         const auth = new Headers(init?.headers).get("authorization") ?? "";
         seenAuth.push(auth);
@@ -273,7 +276,7 @@ describe("server same-target 429 retry (end-to-end)", () => {
     const seenAuth: string[] = [];
     const seenBodies: string[] = [];
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url === "https://passthrough.test/v1/responses") {
         sends += 1;
         const auth = new Headers(init?.headers).get("authorization") ?? "";
@@ -337,7 +340,7 @@ describe("server same-target 429 retry (end-to-end)", () => {
     const originalFetch = globalThis.fetch;
     let sends = 0;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url === "https://llmapi.blsc.cn/chat/completions") {
         sends += 1;
         return new Response(JSON.stringify({ error: { message: "rate limited" } }), {

@@ -1,10 +1,10 @@
 import { isCodexQuotaIdentityCurrent, sameCodexQuotaIdentity } from "../codex/auth-api/quota-identity";
-import { readCodexAccountRecord } from "../codex/account-store";
+import { codexAccountRecordFromSnapshot, loadCodexAccountRecordSnapshot } from "../codex/account-store";
 import { createResetCreditWhamClient, listCodexAuthAccountsSnapshot } from "../codex/auth-api";
-import { isMainAccountIdentityGenerationLive } from "../codex/main-account-cache";
+import { captureMainAccountIdentityGeneration, getMainQuotaCredentialGeneration, isMainAccountIdentityGenerationLive } from "../codex/main-account-cache";
 import { fetchAnthropicHubAccountQuota } from "../providers/quota/hub-anthropic";
-import type { ProviderAccountQuota } from "../providers/quota/account-cache";
-import { getAccountSet } from "../oauth/store";
+import { captureProviderAccountQuotaEpoch, type ProviderAccountQuota } from "../providers/quota/account-cache";
+import { anthropicCredentialEvidenceKey, getAccountSet } from "../oauth/store";
 import type { OcxConfig } from "../types";
 
 export const MAX_HUB_QUOTA_ACCOUNTS = 128;
@@ -30,6 +30,21 @@ export interface HubQuotaReaders {
   anthropic(config: OcxConfig, signal?: AbortSignal): Promise<HubQuotaSnapshot>;
 }
 
+/** Capture the credential owners before sharing a physical read with another caller. */
+export function hubQuotaOwnership(config: OcxConfig, provider: keyof HubQuotaReaders): string {
+  if (provider === "openai") {
+    const accounts = config.codexAccounts ?? [];
+    if (accounts.length >= MAX_HUB_QUOTA_ACCOUNTS) throw new Error("Quota unavailable");
+    const records = accounts.length ? loadCodexAccountRecordSnapshot() : {};
+    return JSON.stringify([captureMainAccountIdentityGeneration(), getMainQuotaCredentialGeneration(),
+      accounts.map(account => [account.id, codexAccountRecordFromSnapshot(records, account.id)?.generation])]);
+  }
+  const accounts = getAccountSet("anthropic")?.accounts ?? [];
+  if (accounts.length > MAX_HUB_QUOTA_ACCOUNTS) throw new Error("Quota unavailable");
+  return JSON.stringify([captureProviderAccountQuotaEpoch("anthropic"), accounts.map(account =>
+    [account.id, account.paused, account.needsReauth, anthropicCredentialEvidenceKey(account)])]);
+}
+
 /** Existing quota reads may refresh cached metadata/credentials, never select or pause accounts. */
 export const hubQuotaReaders: HubQuotaReaders = {
   async openai(config, signal) {
@@ -39,7 +54,8 @@ export const hubQuotaReaders: HubQuotaReaders = {
     const pool = snapshot.accounts.filter(account => !account.isMain);
     const accounts = snapshot.accounts.filter(account => !account.isMain || !pool.some(other => sameCodexQuotaIdentity(account, other)));
     const roster = JSON.stringify(config.codexAccounts?.map(account => account.id) ?? []);
-    const generations = new Map(snapshot.accounts.filter(account => !account.isMain).map(account => [account.id, readCodexAccountRecord(account.id)?.generation]));
+    const records = pool.length ? loadCodexAccountRecordSnapshot() : {};
+    const generations = new Map(snapshot.accounts.filter(account => !account.isMain).map(account => [account.id, codexAccountRecordFromSnapshot(records, account.id)?.generation]));
     // Bound upstream concurrency; expiration failure preserves independently available quota.
     const rows: HubQuotaAccount[] = [];
     for (let offset = 0; offset < accounts.length; offset += 8) {
@@ -57,11 +73,14 @@ export const hubQuotaReaders: HubQuotaReaders = {
       rows.push(...batch);
     }
     signal?.throwIfAborted();
-    const isCurrent = () => isMainAccountIdentityGenerationLive(snapshot.mainIdentityGeneration)
-      && snapshot.accounts.every(isCodexQuotaIdentityCurrent)
+    const isCurrent = () => {
+      const current = pool.length ? loadCodexAccountRecordSnapshot() : {};
+      return isMainAccountIdentityGenerationLive(snapshot.mainIdentityGeneration)
+      && snapshot.accounts.every(account => isCodexQuotaIdentityCurrent(account, current))
       && roster === JSON.stringify(config.codexAccounts?.map(account => account.id) ?? [])
       && rows.every(row => row.isMain || (config.codexAccounts?.some(account => account.id === row.id)
-        && generations.get(row.id) === readCodexAccountRecord(row.id)?.generation));
+        && generations.get(row.id) === codexAccountRecordFromSnapshot(current, row.id)?.generation));
+    };
     return ownedSnapshot(rows, isCurrent);
   },
   async anthropic(config, signal) {

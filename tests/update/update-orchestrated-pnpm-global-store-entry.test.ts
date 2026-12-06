@@ -1,3 +1,4 @@
+import { registryPackageManifest } from "../helpers/registry-package-manifest";
 import { expect, test } from "bun:test";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -62,8 +63,7 @@ test.skipIf(process.platform === "win32")("orchestrated pnpm update of a global 
   for (const dir of [home, bin, real, dirname(exposed)]) mkdirSync(dir, { recursive: true });
   try {
     cpSync(repoPath("src"), join(real, "src"), { recursive: true }); cpSync(repoPath("bin"), join(real, "bin"), { recursive: true });
-    const manifest = JSON.parse(readFileSync(repoPath("package.json"), "utf8")); manifest.version = "2.0.0";
-    writeFileSync(join(real, "package.json"), JSON.stringify(manifest));
+    writeFileSync(join(real, "package.json"), registryPackageManifest("2.0.0"));
     // pnpm puts dependencies beside the package in its links group, never inside it, which is the shape the
     // released verifier refuses (#8183) and only the store proof accepts. Copy the real tree even when
     // node_modules is itself a link, so the fixture never writes into the checkout.

@@ -14,6 +14,10 @@ import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { createTestTranslatorBudget } from "../helpers/translator-budget";
 
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns();
+
 const OVERFLOW = "Your input exceeds the context window of this model. Please adjust your input and try again.";
 const seesPromptTooLong = (message: string) => message.toLowerCase().includes("prompt is too long");
 const previousFetch = globalThis.fetch;

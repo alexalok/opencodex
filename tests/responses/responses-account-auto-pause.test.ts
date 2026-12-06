@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,6 +16,8 @@ import { createAutoPauseRefreshErrorMapper, recoverAutoPausedAccount } from "../
 import { createResponsesSendBudget } from "../../src/server/responses/request-send-budget";
 import { createRequestExecutionBudget } from "../../src/lib/request-execution-budget";
 import { isPolicyCandidateRefusal, PolicyCandidateUnavailableError, policyCandidateRefusalResponse } from "../../src/server/responses/policy-request-scope";
+
+useFixtureInferenceDns(["api.anthropic.com", "chatgpt.com", "example.test"]);
 
 const originalHome = process.env.OPENCODEX_HOME;
 const originalFetch = globalThis.fetch;
@@ -227,7 +230,7 @@ test("Codex pool permanent refusal pauses without forcing reauth and retries a s
   clearCodexUpstreamHealth(); clearThreadAccountMap();
   const sends: string[] = [];
   globalThis.fetch = (async (input, init) => {
-    if (String(input).includes("/models")) return Response.json({ models: [{ slug: "gpt-5.5", supported_in_api: true, visibility: "list" }] });
+    if (capturedInferenceUrl(input, init).href.includes("/models")) return Response.json({ models: [{ slug: "gpt-5.5", supported_in_api: true, visibility: "list" }] });
     const bearer = new Headers(init?.headers).get("authorization")!;
     sends.push(bearer);
     return bearer === "Bearer synthetic-fixture-a" ? orgRefusal() : Response.json({ id: "synthetic-response", object: "response", status: "completed", output: [], usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } });

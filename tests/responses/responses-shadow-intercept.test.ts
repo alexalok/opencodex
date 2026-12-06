@@ -4,6 +4,7 @@
  * default follows modern clients (gpt-6-luna since Codex 0.154.0, with gpt-5.6-luna
  * kept for 0.145.0-0.153.x), while sourceModels keeps an escape hatch.
  */
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,6 +25,8 @@ import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { repoPath } from "../helpers/repo-root";
 import { createTestTranslatorBudget } from "../helpers/translator-budget";
 import { prepareResponsesRequest } from "../../src/server/responses/request-prepare";
+
+useFixtureInferenceDns(["api.x.ai"]);
 
 const originalFetch = globalThis.fetch;
 let releaseSpendHome: (() => void) | undefined;
@@ -680,8 +683,8 @@ describe("a combo shadow-call target enters the failover loop (#4129)", () => {
     takeSpendHome();
     const urls: string[] = [];
     const logCtx: RequestLogContext = { model: "", provider: "" };
-    globalThis.fetch = (async (url: unknown) => {
-      urls.push(String(url));
+    globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
+      urls.push(capturedInferenceUrl(url as RequestInfo | URL, init).href);
       return urls.length === 1
         ? Response.json({ error: { message: "rate limited" } }, { status: 429 })
         : chatOk("ok");
@@ -724,8 +727,8 @@ describe("a combo shadow-call target enters the failover loop (#4129)", () => {
     takeSpendHome();
     const urls: string[] = [];
     const logCtx: RequestLogContext = { model: "", provider: "" };
-    globalThis.fetch = (async (url: unknown) => {
-      urls.push(String(url));
+    globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
+      urls.push(capturedInferenceUrl(url as RequestInfo | URL, init).href);
       return chatOk("ok");
     }) as typeof fetch;
 
@@ -758,8 +761,8 @@ describe("a combo shadow-call target enters the failover loop (#4129)", () => {
     takeSpendHome();
     const urls: string[] = [];
     const logCtx: RequestLogContext = { model: "", provider: "" };
-    globalThis.fetch = (async (url: unknown) => {
-      urls.push(String(url));
+    globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
+      urls.push(capturedInferenceUrl(url as RequestInfo | URL, init).href);
       return chatOk("ok");
     }) as typeof fetch;
 

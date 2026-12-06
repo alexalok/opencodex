@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -32,6 +33,8 @@ import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { registerLabPassiveRouteLinker } from "../../src/lib/lab-passive-linker-registration";
 import { readInstallationSalt } from "../../src/lab/subject/installation-salt";
 import { resetCompatibilityVersionCacheForTests, setCompatibilityVersionOverrideForTests } from "../../src/routing/compatibility/version";
+
+useFixtureInferenceDns(["cloudcode-pa.googleapis.com", "daily-cloudcode-pa.googleapis.com"]);
 
 const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const PROD_API_BASE = "https://cloudcode-pa.googleapis.com";
@@ -202,7 +205,7 @@ function installOAuthFetch(
   let unauthorizedObserved = false;
   let forbiddenObserved = false;
   globalThis.fetch = (async (input, init) => {
-    const url = input instanceof Request ? input.url : String(input);
+    const url = capturedInferenceUrl(input, init).href;
 
     const parsedUrl = new URL(url);
 
@@ -1524,7 +1527,7 @@ describe("Google Antigravity OAuth upstream 401 replay", () => {
     const attemptsByBearer = new Map<string, number>();
 
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       const parsedUrl = new URL(url);
       if (url === GOOGLE_TOKEN_ENDPOINT) {
         refreshCalls += 1;

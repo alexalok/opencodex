@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, test } from "bun:test";
 import { modelTitle } from "../../gui/src/pages/logs-model-title";
 import { validateConfigCandidate } from "../../src/config";
@@ -10,6 +11,8 @@ import type { OcxConfig, OcxProviderConfig } from "../../src/types";
 import { estimateComboCost, serviceTierContextFromOutcome } from "../../src/usage/cost";
 import { normalizeUsageEntryForTest } from "../../src/usage/log";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns(["api.openai.com", "chatgpt.com", "relay.example.test"]);
 
 const originalFetch = globalThis.fetch;
 let releaseSpendHome: (() => void) | undefined;
