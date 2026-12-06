@@ -228,7 +228,7 @@ test("nested HTTP dispatch pins a rewritten localhost sidecar to loopback", asyn
     return new Response("sidecar");
   }) as typeof fetch;
   const nested = ((input, init) => sendWithConnectionPolicy(capture, input, init,
-    { providerName: "fixture", provider }, provider)) as typeof fetch;
+    { providerName: "fixture", provider }, true)) as typeof fetch;
   const response = await sendWithConnectionPolicy(nested, provider.baseUrl);
   expect(await response.text()).toBe("sidecar");
 });

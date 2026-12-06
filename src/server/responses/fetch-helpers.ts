@@ -58,6 +58,8 @@ const pacingWebsocketDowngradeWarned = new Set<string>();
  * `dispatchOverride` performs, and an unknown symbol on a `RequestInit` is inert at the wire.
  */
 const EGRESS_DECIDED = Symbol.for("opencodex.provider-egress.decided");
+const PIN_POLICY = Symbol("inference destination policy");
+type PinPolicy = { target: string; providerName: string; allowPrivateNetwork?: boolean };
 const LOOPBACK_REWRITE = Symbol("verified loopback rewrite URL");
 const UPSTREAM_REWRITTEN = Symbol.for("opencodex.plugins.upstream-rewritten");
 // Survives queued credential rebuilds and executor replacement without importing budget owners.
@@ -199,7 +201,7 @@ export function sendWithConnectionPolicy(
   rawInput: Parameters<typeof globalThis.fetch>[0],
   init?: RequestInit,
   egress?: ProviderEgressBinding,
-  pinProvider?: OcxProviderConfig,
+  pinDirect = false,
 ): Promise<Response> {
   let input = rawInput;
   let headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
@@ -244,6 +246,10 @@ export function sendWithConnectionPolicy(
   // retry and HTTP fallback re-enters here with the caller's original string, so each send derives
   // its own coded bytes; `headers` is already this send's private copy.
   const target = input instanceof Request ? input.url : String(input);
+  const inherited = (init as Record<symbol, PinPolicy> | undefined)?.[PIN_POLICY];
+  const policy = inherited?.target === target ? inherited : egress && {
+    target, providerName: egress.providerName, allowPrivateNetwork: egress.provider.allowPrivateNetwork,
+  };
   const classicalTlsHosts = process.env.OCX_TLS_CLASSICAL_GROUPS_HOSTS;
   const classicalTls = classicalTlsHosts && wantsFreshConnection(input, classicalTlsHosts)
     && new URL(target).protocol === "https:";
@@ -277,7 +283,7 @@ export function sendWithConnectionPolicy(
     ...(classicalTls ? { tls: { ...(init as BunFetchRequestInit | undefined)?.tls, ecdhCurve: "X25519:P-256:P-384" } } : {}),
     ...egressInit,
     ...(decide || redirectedToLoopback ? { [EGRESS_DECIDED]: true } : {}),
-    ...{ [UPSTREAM_REWRITTEN]: true, [LOOPBACK_REWRITE]: redirectedToLoopback ? target : undefined },
+    ...{ [PIN_POLICY]: policy, [UPSTREAM_REWRITTEN]: true, [LOOPBACK_REWRITE]: redirectedToLoopback ? target : undefined },
   };
   const send = (destination: typeof input, transportInit: RequestInit, afterDns = false, fallback = false) => {
     assertSendAdmission();
@@ -293,8 +299,8 @@ export function sendWithConnectionPolicy(
     }
     return physicalFetch(destination, transportInit);
   };
-  if (pinProvider && egress && needsDirectInferencePin(new URL(target), sendInit, egress.providerName)) {
-    return pinInferenceRequest(input, sendInit, egress.providerName, pinProvider, redirectedToLoopback)
+  if (pinDirect && policy && needsDirectInferencePin(new URL(target), sendInit, policy.providerName)) {
+    return pinInferenceRequest(input, sendInit, policy.providerName, policy, redirectedToLoopback)
       .then(pinned => dispatchPinnedInference(pinned, send));
   }
   return send(input, sendInit);
@@ -427,7 +433,7 @@ export function providerFetch(
   // that decided for itself has already marked the init and this pass defers to that decision.
   const dispatch = markEgressTransparentExecutor(Object.assign(
     (input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) =>
-      sendWithConnectionPolicy(transport, input, init, egressBinding, transport === configuredFetch ? provider : undefined),
+      sendWithConnectionPolicy(transport, input, init, egressBinding, transport === configuredFetch),
     { preconnect },
   ) as typeof globalThis.fetch);
   inheritPassiveKeyProof(dispatch, transport);

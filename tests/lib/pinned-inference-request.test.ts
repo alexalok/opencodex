@@ -14,7 +14,7 @@ test("pinned gateway preserves the configured HTTP virtual host", async () => {
 });
 
 test("connection refusal falls back within the validated set without replaying ambiguous failures", async () => {
-  const pinned = { input: "http://127.0.0.1/", init: {}, alternatives: ["http://[::1]/"] };
+  const pinned = { logicalUrl: "http://localhost/", input: "http://127.0.0.1/", init: {}, alternatives: ["http://[::1]/"] };
   const calls: string[] = [];
   const response = await dispatchPinnedInference(pinned, async (input, _, afterDns, fallback) => {
     calls.push(String(input));

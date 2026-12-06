@@ -12,7 +12,7 @@ export async function pinInferenceRequest(
   providerName: string,
   provider: Pick<OcxProviderConfig, "allowPrivateNetwork">,
   loopbackRewrite = false,
-): Promise<{ input: string | Request; init: RequestInit; alternatives: string[] }> {
+): Promise<{ input: string | Request; init: RequestInit; alternatives: string[]; logicalUrl: string }> {
   const url = new URL(input instanceof Request ? input.url : input);
   const signal = init.signal ?? (input instanceof Request ? input.signal : undefined);
   signal?.throwIfAborted();
@@ -51,6 +51,7 @@ export async function pinInferenceRequest(
   return {
     input: input instanceof Request ? new Request(destinations[0], input) : destinations[0],
     alternatives: destinations.slice(1),
+    logicalUrl: url.href,
     init: pinnedInit,
   };
 }
@@ -75,7 +76,12 @@ export async function dispatchPinnedInference(
   let destination = input;
   for (let index = 0; ; index++) {
     try {
-      return await send(destination, init, true, index > 0);
+      const response = await send(destination, init, true, index > 0);
+      // Region-aware fallback must see the authorized gateway, including any plugin rewrite.
+      if (response.url === (destination instanceof Request ? destination.url : destination)) {
+        Object.defineProperty(response, "url", { value: pinned.logicalUrl, configurable: true });
+      }
+      return response;
     } catch (error) {
       const next = alternatives[index];
       const code = (error as { code?: string } | null)?.code;

@@ -291,3 +291,22 @@ describe("per-provider egress on the inference dispatch", () => {
     }
   });
 });
+
+test("reselected gateway controls private DNS admission and reports its logical URL", async () => {
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("gateway", { status: 503 }) });
+  const target = `http://localhost:${server.port}/v1`;
+  const stale = provider({ proxy: PROVIDER_EGRESS_DIRECT, allowPrivateNetwork: false });
+  const current = { ...stale, baseUrl: target, allowPrivateNetwork: true };
+  try {
+    const response = await providerFetch(stale, undefined, {
+      providerName: "vendor",
+      dispatchOverride: (input, init, execute) =>
+        sendWithConnectionPolicy(execute, input, init, { providerName: "vendor", provider: current }),
+    })(target);
+    expect(response.status).toBe(503);
+    expect(response.url).toBe(target);
+    expect(await response.text()).toBe("gateway");
+  } finally {
+    server.stop(true);
+  }
+});
