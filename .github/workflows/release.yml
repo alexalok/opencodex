@@ -131,7 +131,8 @@ jobs:
           if [ "${GITHUB_REPOSITORY:-}" = alexalok/opencodex ]; then
             test "$CHANNEL" = latest
             version="$(node -p 'require("./candidate/package.json").version')"
-            test -n "$EXPECTED_VERSION" && test "$EXPECTED_VERSION" = "$version"
+            test -n "$EXPECTED_VERSION"
+            test "$EXPECTED_VERSION" = "$version"
             printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
             exit 0
           fi
