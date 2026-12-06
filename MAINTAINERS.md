@@ -11,6 +11,13 @@ restarting the process. There is no fork `main` or separate stable line. The own
 and security review. The upstream roster and promotion rules below describe
 `lidge-jun/opencodex`; they do not grant permissions in this fork.
 
+Merge reusable changes and security fixes into fork `dev` first. Each release
+starts at its eligible upstream tag. Backport reviewed changes with source SHA,
+PR and attribution. Keep release-specific adaptations in separate commits that
+explain and test why the older version needs them. Audit release-only changes
+against `dev` before publication. Follow the fork's 30-commit sync threshold
+for Daybreak repository scans.
+
 This document lists the people responsible for maintaining opencodex and defines the project's
 review and merge policy.
 

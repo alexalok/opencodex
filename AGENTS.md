@@ -20,6 +20,27 @@ line: this repository has current `dev` and versioned backports.
   pinned commit, and its integration must use a merge commit to preserve that
   ancestry. Later upstream advances, including during CI, review, or merge, do
   not restart the process or require another sync for that integration.
+- Land every reusable feature and fix, including security fixes, on fork `dev`
+  first. Verify the merged implementation and regression tests before backporting.
+  If upstream already supplies the fix, record the equivalent upstream commit.
+  Never originate a general fix on a release branch.
+- A release line contains only the selected upstream tag, traceable backports
+  and separate compatibility commits needed for those backports on that version.
+  Cite the merged source SHA, PR and original authors for each backport. Keep
+  version mirrors and release metadata with the corresponding backport. If a
+  newer API is missing, document the incompatibility and test the adaptation
+  against the older API. Skip fixes for absent features with no affected path.
+  Before publication, audit the tag-to-tip diff for release-only fixes and
+  reconcile any general fix on `dev` first.
+- Run Daybreak repository scans only after a merged upstream sync brings the
+  cumulative number of unchecked upstream commits to at least 30. Count unique
+  commits reachable from the synced upstream tip since the last successful
+  checkpoint, excluding fork commits. Run once against merged fork `dev`, wait
+  for validated completion and record the run ID and covered upstream SHA.
+  Reuse an existing run for the same sync. Failed scans retain the prior
+  checkpoint and require investigation before another paid attempt. Keep
+  continuous monitoring, periodic scans and release scans off. Required PR
+  security reviews remain separate.
 - For a backport, create `releases/vX.Y.Z` from the selected upstream release
   tag and `backports/vX.Y.Z/<feature_name>` from that release branch. Git branch
   names have no leading slash. Backport PRs target that `releases/vX.Y.Z`
