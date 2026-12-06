@@ -133,7 +133,7 @@ const baseStaticImports: Readonly<Record<string, readonly string[]>> = {
     "import { handoffWindowsTrayForUpdate, planWindowsTrayUpdate } from \"./tray-update-plan.mjs\";",
     "import { withProcessRuntimeProvenance } from \"../lib/bun-runtime\";",
     "import { withoutSiblingMarker } from \"../codex/sibling-start\";",
-    "import { packageVersion } from \"../lib/package-version\";",
+    "import { forkRelease, forkReleaseUrl, packageVersion } from \"../lib/package-version\";",
     "import { isStandaloneModuleUrl } from \"../lib/standalone\";",
     "import { selfLaunchArgv } from \"../lib/self-launch-argv\";",
     "import { PNPM_READ_CWD, withPnpmCommandCwd, pnpmReadEnvironment } from \"./pnpm-read-policy.mjs\";",
@@ -172,6 +172,8 @@ const baseStaticImports: Readonly<Record<string, readonly string[]>> = {
     "import { guardedStopWindowsChecked } from \"./guarded-runtime-ops\";"
   ],
   "src/update/job.ts": [
+    'import { formatCommand, manualSourceCommand } from "./command-display";',
+    'import { forkRelease, forkReleaseUrl } from "../lib/package-version";',
     "import { guardedRun, guardedSpawnSync, materializeMutationData } from \"./mutation-guard.mjs\";",
     "import { probeSpawn, probeSpawnSync } from \"./mutation-guard.mjs\";",
     "import { existsSync, mkdirSync, readFileSync } from \"node:fs\";",
@@ -328,6 +330,7 @@ const baseStaticImports: Readonly<Record<string, readonly string[]>> = {
     "import { probeSpawnSync } from \"./mutation-guard.mjs\";"
   ],
   "src/update/refresh-scheduler.ts": [
+    'import { forkRelease } from "../lib/package-version";',
     "import { checkForUpdate, type UpdateCheckResult } from \"./job\";",
     "import { currentVersion, defaultUpdateTag, detectInstall, detectInstallOwnership, miseUpdateCommand, type Channel, type Installer } from \"./index\";",
     "import { isSourceBuildVersion, readVersionCache, REFRESH_INTERVAL_MS, writeFreshVersionCache } from \"./notify\";",
