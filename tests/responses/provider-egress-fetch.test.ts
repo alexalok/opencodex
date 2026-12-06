@@ -310,3 +310,12 @@ test("reselected gateway controls private DNS admission and reports its logical 
     server.stop(true);
   }
 });
+
+test("inherited SOCKS keeps relay.localhost proxied when only localhost is exempt", async () => {
+  const { needsDirectInferencePin } = await import("../../src/lib/pinned-inference-request");
+  for (const key of proxyKeys) delete process.env[key];
+  process.env.ALL_PROXY = "socks5://127.0.0.1:1080";
+  process.env.NO_PROXY = "localhost";
+  expect(needsDirectInferencePin(new URL("http://relay.localhost"), {}, "vendor")).toBe(false);
+  expect(needsDirectInferencePin(new URL("http://localhost"), {}, "vendor")).toBe(true);
+});

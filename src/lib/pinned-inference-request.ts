@@ -1,7 +1,7 @@
 import { clearableDeadline } from "./abort";
 import { isIP } from "node:net";
 import { providerAllowsPrivateNetwork, resolvePublicAddresses } from "./destination-policy";
-import { effectiveProxyFor, processNoProxyExempts, type ProxyCapableRequestInit } from "./proxy-env";
+import { effectiveProxyFor, noProxyMatches, normalizeProxyHostname, processNoProxyExempts, socks5ProxyFromEnv, type ProxyCapableRequestInit } from "./proxy-env";
 import { getProviderRegistryEntry } from "../providers/registry";
 import type { OcxProviderConfig } from "../types";
 
@@ -60,7 +60,12 @@ export async function pinInferenceRequest(
 export function needsDirectInferencePin(url: URL, init: RequestInit | undefined, name: string): boolean {
   const explicitProxy = (init as ProxyCapableRequestInit | undefined)?.proxy;
   if (typeof explicitProxy === "string") return false;
-  if (explicitProxy !== false && effectiveProxyFor(url) && !processNoProxyExempts(url)) return false;
+  if (explicitProxy !== false) {
+    // Match configuredOutboundFetch: inherited SOCKS handles subdomains of localhost.
+    if (socks5ProxyFromEnv()) {
+      if (normalizeProxyHostname(url.hostname) !== "localhost" && !noProxyMatches(url)) return false;
+    } else if (effectiveProxyFor(url) && !processNoProxyExempts(url)) return false;
+  }
   const canonical = getProviderRegistryEntry(name)?.baseUrl;
   if (canonical && URL.canParse(canonical) && new URL(canonical).origin === url.origin) return false;
   // IP literals have no second DNS decision. The config validator already classifies them.
