@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,6 +12,8 @@ import { handleResponses } from "../../src/server/responses";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeCompactionFixture } from "../helpers/compaction-routing-fixtures";
+
+useFixtureInferenceDns();
 
 const NAME = "native-key-fixture";
 const KEYS = ["fixture-key-alpha", "fixture-key-beta"];
@@ -54,7 +57,7 @@ function start(config: OcxConfig, signal?: AbortSignal) {
 }
 function intercept(reply: (headers: Headers) => Response | Promise<Response>) {
   globalThis.fetch = (async (input, init) => {
-    expect(String(input)).toBe("https://gateway.example/v1/responses");
+    expect(capturedInferenceUrl(input, init).href).toBe("https://gateway.example/v1/responses");
     const headers = new Headers(init?.headers);
     seen.push(headers.get("authorization")!);
     return reply(headers);

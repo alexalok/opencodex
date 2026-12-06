@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { buildOpenAIChatPassthroughRequest } from "../../src/adapters/openai-chat";
 import { chatCompletionsToResponsesBody } from "../../src/chat/inbound";
@@ -7,6 +8,8 @@ import type { RequestLogContext } from "../../src/server/request-log";
 import { handleResponses } from "../../src/server/responses/core";
 import type { OcxConfig, OcxProviderConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns(["chat-capability.example.test", "chat-unclassified.example.test", "chat.example.test", "mixed-wire.example.test", "native-chat.example.test", "supported.example.test", "unclassified.example.test"]);
 
 const originalFetch = globalThis.fetch;
 let releaseSpendHome: (() => void) | undefined;

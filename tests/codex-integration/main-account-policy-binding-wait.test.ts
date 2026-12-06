@@ -37,6 +37,10 @@ import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
  * reliably lost. These cases pin the wait: the request resumes and is then decided by identity and
  * quota, while a binding that never settles still fails closed.
  */
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns();
+
 const MAIN = MAIN_CODEX_ACCOUNT_ID;
 const accountId = "policy-binding-wait-fixture";
 const token = bearerFor(accountId);
@@ -232,8 +236,8 @@ describe("a caller-owned request waits out the startup policy binding", () => {
       cfg.codexMainAccountHardLockFallback = { model: "rescue/rescue-model" };
       const seen: string[] = [];
       const releaseSpend = acquireOwnedSpendHome();
-      globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
-        seen.push(String(input));
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        seen.push(capturedInferenceUrl(input, init).href);
         const body = JSON.parse(String(init?.body ?? "{}"));
         return Response.json({ id: "resp_binding_fixture", status: "completed", model: body.model,
           output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "ok" }] }],

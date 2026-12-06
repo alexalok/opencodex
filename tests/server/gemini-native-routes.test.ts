@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +17,8 @@ import { decodeTokPerSecondResult } from "../../src/server/management/shared";
 import { nativeGeminiDestination } from "../../src/server/gemini-native-catalog";
 import type { OcxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["chat-fixture.invalid", "daily-cloudcode-pa.googleapis.com"]);
 
 const MODEL = "gemini-3.8-flash";
 const WIRE_MODEL = "gemini-3.8-flash-medium";
@@ -71,7 +74,7 @@ beforeEach(() => {
   discoveryWires = [];
   nativeResponse = undefined;
   const fixtureFetch: typeof fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
+    const url = capturedInferenceUrl(input, init);
     if (url.hostname === "127.0.0.1" || url.hostname === "localhost") return originalFetch(input, init);
     if (url.origin !== CCA && url.origin !== CHAT) throw new Error("unexpected external fetch in Gemini fixture");
     if (url.origin === CCA && url.pathname === "/v1internal:fetchAvailableModels" && discoveryWires.length > 0) {
@@ -106,7 +109,7 @@ function config(flag?: boolean): OcxConfig {
     port: 0, hostname: "0.0.0.0", defaultProvider: PROVIDER,
     providers: {
       [PROVIDER]: { adapter: "google", authMode: "oauth", baseUrl: CCA, googleMode: "cloud-code-assist", models: [MODEL, WIRE_MODEL] },
-      fx: { adapter: "openai-chat", authMode: "key", baseUrl: CHAT + "/v1", apiKey: "fixture-chat-access", models: [MODEL] },
+      fx: { adapter: "openai-chat", authMode: "key", baseUrl: CHAT + "/v1", liveModels: false, apiKey: "fixture-chat-access", models: [MODEL] },
     },
     ...(flag === undefined ? {} : { protocols: { rollout: { geminiNativeAntigravity: flag } } }),
     apiKeys: [

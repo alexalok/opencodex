@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { Buffer } from "node:buffer";
 import { createOpenAIChatAdapter } from "../../src/adapters/openai-chat";
@@ -14,11 +15,7 @@ import { XAI_GROK_CLI_BASE_URL } from "../../src/providers/xai-transport";
 import { routeModel } from "../../src/router";
 import { resolveWireProtocolOverride } from "../../src/server/adapter-resolve";
 import { handleResponses, sanitizeEncryptedContentInPlace } from "../../src/server/responses";
-import {
-  encodeCompactionSummary,
-  OPAQUE_COMPACTION_NOTE,
-  SUMMARY_PREFIX,
-} from "../../src/responses/compaction";
+import { encodeCompactionSummary, OPAQUE_COMPACTION_NOTE, SUMMARY_PREFIX } from "../../src/responses/compaction";
 import { createTranslatorBudget } from "../../src/lib/translator-budget";
 import type { AdapterEvent, OcxConfig } from "../../src/types";
 import { withTestTranslatorBudget } from "../helpers/translator-budget";
@@ -26,6 +23,8 @@ import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { buildKeyAuthUrl } from "../helpers/passthrough-key-url";
 import { restoreRoutedNamespaceCalls } from "../../src/responses/namespace-tool-compat";
 import { restoreRoutedCustomCalls } from "../../src/responses/custom-tool-compat";
+
+useFixtureInferenceDns(["api.deepseek.com", "api.openai.com", "api.x.ai", "chatgpt.com", "compat.example.test", "example.test", "fixture.test", "forward-gateway.example.test", "responses.example.test"]);
 
 // A case that calls handleResponses directly never takes the writer lease startServer takes, so
 // its dispatch is refused. Dropped in teardown so a throwing case cannot leave the lease behind.

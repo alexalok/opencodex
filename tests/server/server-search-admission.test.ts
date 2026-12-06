@@ -212,7 +212,12 @@ test.each(["missing", "paused", "direct"])("%s stored auth cannot leak a Hub Bea
   if (state === "paused") setCodexAccountPaused(config, "pool-a", true);
   if (state === "direct") config.providers.openai!.codexAccountMode = "direct";
   start(config);
-  expect((await search({ authorization: `Bearer ${HUB_KEYS[0]}` })).status).toBe(401);
+  const refused = await search({ authorization: `Bearer ${HUB_KEYS[0]}` });
+  // A paused Pool falls back to native-main: an available owner rejects missing auth (401),
+  // while a fenced owner refuses admission (503). Neither may make an upstream request.
+  if (state === "paused" && refused.status === 503) {
+    expect(await refused.json()).toMatchObject({ error: { code: "server_is_overloaded" } });
+  } else expect(refused.status).toBe(401);
   expect(captured).toEqual([]);
 });
 

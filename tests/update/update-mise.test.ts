@@ -1,6 +1,8 @@
+import { registryPackageManifest } from "../helpers/registry-package-manifest";
 import { describe, expect, test } from "bun:test";
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -382,12 +384,11 @@ describe("mise update refusal", () => {
     const npmCalled = join(fakeBin, "npm-called");
     mkdirSync(packageParent, { recursive: true });
     mkdirSync(fakeBin);
-    // A junction needs no privilege on Windows; a directory symlink is the POSIX equivalent.
-    symlinkSync(
-      join(import.meta.dir, "..", ".."),
-      packagePath,
-      process.platform === "win32" ? "junction" : "dir",
-    );
+    mkdirSync(packagePath);
+    const repository = join(import.meta.dir, "..", "..");
+    cpSync(join(repository, "bin"), join(packagePath, "bin"), { recursive: true });
+    symlinkSync(join(repository, "src"), join(packagePath, "src"), process.platform === "win32" ? "junction" : "dir");
+    writeFileSync(join(packagePath, "package.json"), registryPackageManifest("2.59.0"));
     writeFileSync(join(toolRoot, ".mise.backend.toml"), backend);
     // The fake npm records that it ran: a refusal must happen before any npm invocation.
     if (process.platform === "win32") {

@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,6 +19,8 @@ import type { RequestLogContext } from "../../src/server/request-log";
 import type { OcxConfig, OcxParsedRequest } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["azure.example.test", "responses.example.test"]);
 
 /**
  * #5583: moving a Responses conversation onto Azure OpenAI replays reasoning state the previous

@@ -22,6 +22,10 @@ import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/iso
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns();
+
 const originalFetch = globalThis.fetch;
 const local: DataPlaneAdmission = { kind: "loopback", source: "loopback" };
 const metadataUuid = "9745d86c-d579-494a-8d0e-f69a5214cf96";
@@ -184,7 +188,7 @@ test("spawn markers do not synthesize thread identity", async () => {
 });
 
 test("API-key Responses routes do not receive pool identity", async () => {
-  cfg.providers.other = { adapter: "openai-responses", authMode: "key", apiKey: "fixture-key", baseUrl: "https://example.invalid/v1", models: ["m"] };
+  cfg.providers.other = { adapter: "openai-responses", authMode: "key", apiKey: "fixture-key", baseUrl: "https://bridge.example/v1", models: ["m"] };
   await turn("user_test_account__session_conversation-native", local, {}, "other/m");
   expect(wires[0]!.has("thread-id")).toBe(false);
   expect(wires[0]!.has("session-id")).toBe(false);

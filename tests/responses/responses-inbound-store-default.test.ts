@@ -14,11 +14,14 @@
  * observable payload. Pattern mirrors tests/responses/responses-compaction-routing.test.ts
  * and tests/providers/github-copilot/github-copilot-wire-defaults.test.ts.
  */
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, test } from "bun:test";
 import { CODEX_FORWARD_BASE_URL } from "../../src/providers/openai-tiers";
 import { handleResponses } from "../../src/server/responses";
 import type { OcxConfig, OcxProviderConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns();
 
 function providerConfig(overrides: Partial<OcxProviderConfig> = {}): OcxConfig {
   return {
@@ -49,7 +52,7 @@ describe("/v1/responses defaults store:false only for the canonical forward Code
     const urls: string[] = [];
     const bodies: string[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      urls.push(String(input));
+      urls.push(capturedInferenceUrl(input, init).href);
       const body =
         input instanceof Request ? await input.clone().text()
         : typeof init?.body === "string" ? init.body

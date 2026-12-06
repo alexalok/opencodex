@@ -1,9 +1,12 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getDefaultConfig } from "../../src/config/proxy-env";
 import { handleResponses } from "../../src/server/responses/core";
 import { resetSkillsSnapshotCacheForTests, resolveSkillsSnapshotScopeKey } from "../../src/server/responses/skills-snapshot";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns(["fixture.test"]);
 
 const originalFetch = globalThis.fetch;
 let releaseSpendHome: (() => void) | undefined;

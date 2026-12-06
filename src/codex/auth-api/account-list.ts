@@ -189,7 +189,7 @@ export function poolAccountDto(
     hasCredential,
     ...(quotaResult.quotaProbeSkipped ? { quotaProbeSkipped: true as const } : {}),
     ...oauthAccountHealthFields("codex", account.id, health),
-  }, account.email, () => readCodexAccountRecord(account.id)?.generation === generation);
+  }, account.email, records => codexAccountRecordFromSnapshot(records, account.id)?.generation === generation);
 }
 
 export interface CodexAuthAccountDto {

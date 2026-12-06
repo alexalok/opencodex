@@ -6,11 +6,14 @@
  * spend-journal writer lease that startServer would have taken; the file it came from is at its
  * file-size cap and had no room to take it.
  */
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, test } from "bun:test";
 import { handleResponses } from "../../src/server/responses";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { CANONICAL_PATCH, DECORATED_PATCH, dataPayload, frame } from "../helpers/custom-tool-repair-fixtures";
+
+useFixtureInferenceDns(["chatgpt.com", "fixture.test"]);
 
 // Taken at each dispatch rather than per case, and dropped in teardown so a case that throws
 // mid-assertion cannot leave the lease behind for the next one to trip over.
@@ -211,7 +214,7 @@ describe("routed Responses custom-tool repair through handleResponses", () => {
       "data: [DONE]",
     ].join("\n\n") + "\n\n";
     globalThis.fetch = (async (input, init) => {
-      outboundUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      outboundUrl = capturedInferenceUrl(input, init).href;
       outboundBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
       outboundAuthorization = new Headers(init?.headers).get("authorization");
       return new Response(upstream, { headers: { "content-type": "text/event-stream" } });
@@ -933,7 +936,7 @@ describe("routed Responses custom-tool repair through handleResponses", () => {
       status: "completed",
     };
     globalThis.fetch = (async (input, init) => {
-      outboundUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      outboundUrl = capturedInferenceUrl(input, init).href;
       outboundBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
       outboundAuthorization = new Headers(init?.headers).get("authorization");
       return new Response(JSON.stringify({ id: "resp_forward", status: "completed", output: [upstreamItem] }), {

@@ -23,6 +23,55 @@ test("projects only safe quota fields from provider snapshots", async () => {
   expect(second.providers.openai.accounts[0].id).toBe(body.providers.openai.accounts[0].id);
 });
 
+test("hub quota readers share owned snapshots and retain individual request admission", async () => {
+  const c = config();
+  const gate = Promise.withResolvers<void>();
+  let calls = 0;
+  let generation = 1;
+  const shared = { ...readers, openai: async () => {
+    calls++;
+    const owner = generation;
+    await gate.promise;
+    return Object.assign([...rows], { isCurrent: () => owner === generation });
+  } };
+  const first = handleHubQuota(request(), c, shared);
+  const second = handleHubQuota(request(), c, shared);
+  try {
+    expect((await handleHubQuota(request(), c, shared)).status).toBe(429);
+    expect(calls).toBe(1);
+  } finally { gate.resolve(); }
+  expect((await first).status).toBe(200);
+  expect((await second).status).toBe(200);
+  expect((await handleHubQuota(request(), c, shared)).status).toBe(200);
+  expect(calls).toBe(1);
+  generation++;
+  expect((await handleHubQuota(request(), c, shared)).status).toBe(200);
+  expect(calls).toBe(2);
+});
+
+test("cancelling one quota consumer preserves the other consumer's probe", async () => {
+  const c = config();
+  const gate = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  let probeSignal: AbortSignal | undefined;
+  const shared = { ...readers, openai: async (_config: OcxConfig, signal?: AbortSignal) => {
+    probeSignal = signal;
+    entered.resolve();
+    await gate.promise;
+    return rows;
+  } };
+  const cancel = new AbortController();
+  const first = handleHubQuota(new Request(request(), { signal: cancel.signal }), c, shared);
+  const second = handleHubQuota(request(), c, shared);
+  try {
+    await entered.promise;
+    cancel.abort();
+    await first;
+    expect(probeSignal?.aborted).toBe(false);
+  } finally { gate.resolve(); }
+  expect((await second).status).toBe(200);
+});
+
 test("honors provider restriction and rejects malformed or model scopes", async () => {
   const c = config(); c.apiKeys![0]!.allowedProviders = ["anthropic"];
   const body = await (await handleHubQuota(request(), c, readers)).json();
@@ -97,7 +146,7 @@ test("snapshot does not attach old pool quota after credential replacement durin
   const { captureMainAccountIdentityGeneration } = await import("../../src/codex/main-account-cache");
   let generation = 1;
   const snapshot = spyOn(api, "listCodexAuthAccountsSnapshot").mockResolvedValue({ accounts: [{ ...rows[0], hasCredential: true }], mainIdentityGeneration: captureMainAccountIdentityGeneration() } as never);
-  const record = spyOn(store, "readCodexAccountRecord").mockImplementation(() => ({ generation }) as never);
+  const record = spyOn(store, "loadCodexAccountRecordSnapshot").mockImplementation(() => ({ "raw-secret-id": { generation } }) as never);
   const credits = spyOn(api, "createResetCreditWhamClient").mockReturnValue({ inspect: async () => { generation = 2; return { credits: [] }; }, consume: async () => { throw new Error("must never consume"); } });
   const c = config(); c.codexAccounts = [{ id: "raw-secret-id", email: "person@example.test" }];
   try { await expect(hubQuotaReaders.openai(c)).rejects.toThrow("Quota unavailable"); }
@@ -153,12 +202,16 @@ test("Anthropic hub quota never reuses another credential generation's cached qu
   const roster = spyOn(store, "getAccountSet").mockImplementation(() => ({ accounts: [{ id: "hub-anthropic-cache", credential }], activeAccountId: "hub-anthropic-cache" }) as never);
   const stored = spyOn(store, "getAccountCredential").mockImplementation(() => credential);
   const status = spyOn(store, "getAccountCredentialWithStatus").mockImplementation(() => ({ credential, paused: false, needsReauth: false }));
+  let unavailable = true;
   let count = 0;
   const fetch = spyOn(globalThis, "fetch").mockImplementation(async () => {
+    if (unavailable) return new Response(null, { status: 503 });
     count++;
     return Response.json({ five_hour: { utilization: count === 1 ? 12 : 54 } });
   });
   try {
+    expect((await hubQuotaReaders.anthropic(config()))[0]!.quota).toBeNull();
+    unavailable = false;
     expect((await hubQuotaReaders.anthropic(config()))[0]!.quota?.fiveHourPercent).toBe(12);
     credential = { ...credential, access: "fixture-cache-new", refresh: "fixture-refresh-new" };
     expect((await hubQuotaReaders.anthropic(config()))[0]!.quota?.fiveHourPercent).toBe(54);
@@ -189,7 +242,8 @@ test("Anthropic hub quota binds credentials after normal token refresh", async (
 test("Anthropic hub quota never joins an old credential's in-flight probe", async () => {
   const { spyOn } = await import("bun:test");
   const store = await import("../../src/oauth/store");
-  const { hubQuotaReaders } = await import("../../src/server/hub-quota-snapshot");
+  const c = config();
+  c.apiKeys![0]!.allowedProviders = ["anthropic"];
   let credential = { access: "fixture-flight-old", refresh: "fixture-flight-refresh", expires: Date.now() + 600_000 };
   const roster = spyOn(store, "getAccountSet").mockImplementation(() => ({ accounts: [{ id: "hub-anthropic-flight", credential }], activeAccountId: "hub-anthropic-flight" }) as never);
   const stored = spyOn(store, "getAccountCredential").mockImplementation(() => credential);
@@ -205,12 +259,13 @@ test("Anthropic hub quota never joins an old credential's in-flight probe", asyn
     return Response.json({ five_hour: { utilization: old ? 12 : 54 } });
   });
   try {
-    const first = hubQuotaReaders.anthropic(config()).then(() => "unexpected success", () => "rejected");
+    const first = handleHubQuota(request(), c);
     await started;
     credential = { ...credential, access: "fixture-flight-new", refresh: "fixture-flight-new-refresh" };
-    expect((await hubQuotaReaders.anthropic(config()))[0]!.quota?.fiveHourPercent).toBe(54);
+    const next = await handleHubQuota(request(), c);
+    expect((await next.json()).providers.anthropic.accounts[0].fiveHourPercent).toBe(54);
     release();
-    expect(await first).toBe("rejected");
+    expect((await first).status).toBe(503);
     expect(count).toBe(2);
   } finally { release(); fetch.mockRestore(); stored.mockRestore(); status.mockRestore(); roster.mockRestore(); }
 });
@@ -334,7 +389,7 @@ test("publication rechecks OpenAI credential, main generation and config roster 
     let mainLive = true;
     const c = config(); c.codexAccounts = [{ id: "raw-secret-id", email: "person@example.test" }];
     const snapshot = spyOn(api, "listCodexAuthAccountsSnapshot").mockResolvedValue({ accounts: [{ ...rows[0], hasCredential: false }], mainIdentityGeneration: 1 } as never);
-    const record = spyOn(store, "readCodexAccountRecord").mockImplementation(() => ({ generation }) as never);
+    const record = spyOn(store, "loadCodexAccountRecordSnapshot").mockImplementation(() => ({ "raw-secret-id": { generation } }) as never);
     const current = spyOn(main, "isMainAccountIdentityGenerationLive").mockImplementation(() => mainLive);
     let finish!: () => void;
     const finished = new Promise<void>(resolve => { finish = resolve; });
@@ -403,7 +458,7 @@ test("OpenAI DTO ownership survives replacement before snapshot caller resumes",
   const { hubQuotaReaders } = await import("../../src/server/hub-quota-snapshot");
   let generation = 1;
   const c = config(); c.codexAccounts = [{ id: "hub-dto-generation", email: "alice@example.test", plan: "plus" }];
-  const record = spyOn(store, "readCodexAccountRecord").mockImplementation(() => ({ generation }) as never);
+  const record = spyOn(store, "loadCodexAccountRecordSnapshot").mockImplementation(() => ({ "hub-dto-generation": { generation } }) as never);
   const snapshot = spyOn(api, "listCodexAuthAccountsSnapshot").mockImplementation(async () => {
     const dto = poolAccountDto(c, c.codexAccounts![0]!, { quota: { weeklyPercent: 42, weeklyResetAt: 100, updatedAt: Date.now() }, needsReauth: false }, false, false, 0, true);
     generation++;
