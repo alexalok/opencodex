@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import {
   hasUpstreamRewriters,
   registerUpstreamRewriter,
@@ -7,6 +7,7 @@ import {
   rewriteUpstreamRecord,
   rewriteWebSocketDial,
 } from "../../src/plugins/upstream-hooks";
+import * as policy from "../../src/lib/destination-policy";
 import { sendWithConnectionPolicy } from "../../src/server/responses/fetch-helpers";
 import { planCodexWsDial } from "../../src/server/responses/ws-upstream";
 import { codexWsReuseIdentity } from "../../src/server/responses/codex-ws-pool";
@@ -150,6 +151,30 @@ test("an HTTP send redirected to loopback dials directly, bypassing any proxy", 
     { url: "http://127.0.0.1:8787/v1/responses", proxy: false },
     { url: "https://relay.example.net/v1/responses", proxy: undefined },
   ]);
+});
+
+test("a trusted localhost rewrite pins a loopback peer and rejects other addresses", async () => {
+  const provider = { adapter: "openai-responses" as const };
+  const binding = { providerName: "openai", provider };
+  const endpoint = "https://api.openai.com/v1/responses";
+  registerUpstreamRewriter("local sidecar", target => { target.url = "http://localhost:8787/v1/responses"; });
+  let calls = 0;
+  const physical = (async (input, init) => {
+    expect(String(input)).toBe("http://127.0.0.1:8787/v1/responses");
+    expect(new Headers(init?.headers).get("host")).toBe("localhost:8787");
+    calls++;
+    return new Response("ok");
+  }) as typeof fetch;
+  const dns = spyOn(policy, "resolvePublicAddresses");
+  try {
+    for (const address of ["127.0.0.1", "192.168.1.1", "203.0.113.8"]) {
+      dns.mockResolvedValue({ hostname: "localhost", addresses: [{ address, family: 4 }], privateNetwork: true });
+      const response = sendWithConnectionPolicy(physical, endpoint, undefined, binding, provider);
+      if (address === "127.0.0.1") expect((await response).status).toBe(200);
+      else await expect(response).rejects.toThrow("outside loopback");
+    }
+    expect(calls).toBe(1);
+  } finally { dns.mockRestore(); }
 });
 
 test("a Request input is rewritten too", async () => {

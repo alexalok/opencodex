@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,6 +27,8 @@ import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // Combo and policy routes each make two loopback-free sends; suite load can push past 5s.
 setDefaultTimeout(30_000);
+
+useFixtureInferenceDns(["api.commandcode.ai"]);
 
 const GENERATE_URL = "https://api.commandcode.ai/alpha/generate";
 const REFUSED_MODEL = "google/gemini-4-argon";
@@ -321,7 +324,7 @@ describe("Command Code MODEL_NOT_IN_PLAN refusal through dispatch", () => {
     }
     // The refused model answers MODEL_NOT_IN_PLAN; every other model completes.
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url !== GENERATE_URL) throw new Error("Unexpected fixture request: " + url);
       const model = String((JSON.parse(String(init?.body)) as { params: { model: string } }).params.model);
       sends.push({ model, authorization: new Headers(init?.headers).get("authorization") ?? "" });
@@ -458,7 +461,7 @@ describe("Command Code MODEL_NOT_IN_PLAN refusal through dispatch", () => {
     const otherSends: string[] = [];
     let echoedCode = "";
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (!url.startsWith("https://other.example/")) return generate(input, init);
       otherSends.push(url);
       // The marker header is forged as well: a header is not provenance either.
@@ -490,7 +493,7 @@ describe("Command Code MODEL_NOT_IN_PLAN refusal through dispatch", () => {
     const generate = globalThis.fetch;
     let echo = { code: "", stream: false };
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (!url.startsWith("https://other.example/")) return generate(input, init);
       const error = { type: "invalid_request_error", code: echo.code, message: "fixture" };
       // Every echo also forges the adapter's marker header, which must not count as provenance.
@@ -563,7 +566,7 @@ describe("Command Code MODEL_NOT_IN_PLAN refusal through dispatch", () => {
     // Iteration one asks for the sidecar search (which fails: the fixture refuses the search
     // host); iteration two is the verified refusal inside the already committed stream.
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url !== GENERATE_URL) throw new Error("Unexpected fixture request: " + url);
       generate += 1;
       if (generate % 2 === 0) return planRefusal();

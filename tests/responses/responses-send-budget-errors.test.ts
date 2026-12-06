@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,6 +28,8 @@ import { repoPath } from "../helpers/repo-root";
 import { classifyError, httpStatusFromTerminalError, SEND_BUDGET_EXHAUSTED_CODE } from "../../src/lib/errors";
 import { adapterFailureFromEvent } from "../../src/bridge/internal";
 import { SendBudgetExhaustedError, providerErrorDestinationLabel, UpstreamRetryEvidenceError } from "../../src/lib/upstream-retry";
+
+useFixtureInferenceDns(["synthetic.invalid"]);
 
 /**
  * A refusal this proxy made must not be reported as a provider failure (#4708).

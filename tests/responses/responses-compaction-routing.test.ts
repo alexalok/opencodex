@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { handleOwnedResponses } from "../helpers/response-replay-owner";
 import { getAccountQuotaHistory } from "../../src/codex/quota";
 import { clearComboSelectionState, clearComboTargetCooldowns } from "../../src/combos";
@@ -45,6 +46,8 @@ import { captureConfigGeneration } from "../../src/lib/state-store-sweeper";
 import { baseCompactionBody, compactionRequest, completedPayload, drainCompactionResponseState, installCompactionRoutingAclFixture, installCompactionHttpMock, jsonResponse, keyProviderConfig, nativePoolConfig, removeCompactionFixture, sseResponse, twoAccountPoolConfig } from "../helpers/compaction-routing-fixtures";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
+
+useFixtureInferenceDns(["api.openai.com", "chatgpt.com", "api.githubcopilot.com"]);
 
 const originalFetch = globalThis.fetch;
 installCompactionRoutingAclFixture();
@@ -703,8 +706,8 @@ describe("bare native compaction model without canonical openai (#2901)", () => 
 
   test("v2 compaction_trigger turn summarizes through the default provider instead of 404", async () => {
     const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
-    globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
-      calls.push({ url: String(url), body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown> });
+    globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: capturedInferenceUrl(url, init).href, body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown> });
       return jsonResponse(chatCompletionPayload("handoff summary"));
     }) as typeof fetch;
 
@@ -1734,8 +1737,8 @@ describe("compaction combo recall after combo switch (#3891)", () => {
 
   test("bare native model after combo switch routes through the remembered combo", async () => {
     const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
-    globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
-      calls.push({ url: String(url), body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown> });
+    globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: capturedInferenceUrl(url, init).href, body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown> });
       return jsonResponse(chatCompletionPayload("handoff summary"));
     }) as typeof fetch;
 

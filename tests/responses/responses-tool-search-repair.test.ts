@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, test } from "bun:test";
 import { isTranslatorBudgetExceededError } from "../../src/lib/translator-budget";
 import {
@@ -9,6 +10,8 @@ import { handleResponses } from "../../src/server/responses";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { createTestTranslatorBudget } from "../helpers/translator-budget";
+
+useFixtureInferenceDns(["fixture.test"]);
 
 let releaseSpendHome: (() => void) | undefined;
 afterEach(() => {

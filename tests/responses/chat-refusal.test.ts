@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   ChatCompletionsStreamError,
@@ -17,6 +18,8 @@ type Frame = {
   error?: { code: string; type: string; message: string };
   choices?: Array<{ delta?: Rec; finish_reason?: string | null }>;
 };
+useFixtureInferenceDns(["refusal.example.test"]);
+
 const encoder = new TextEncoder();
 const model = "refusal-fixture/model";
 const event = (type: string, fields: Rec = {}): Rec => ({ type, ...fields });
@@ -429,8 +432,8 @@ describe("refusal handler delivery matrix", () => {
           const chatJson = { id: "chatcmpl_fixture", object: "chat.completion", created: 1, model,
             choices: [{ index: 0, message: { role: "assistant", content: null, refusal: "fixture" }, finish_reason: "stop" }] };
           const seen: string[] = [];
-          globalThis.fetch = (async (input: RequestInfo | URL) => {
-            const url = new URL(input instanceof Request ? input.url : String(input));
+          globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+            const url = capturedInferenceUrl(input, init);
             expect(url.origin).toBe("https://refusal.example.test");
             seen.push(url.pathname);
             if (!upstreamSse) return Response.json(native ? chatJson : responseJson);

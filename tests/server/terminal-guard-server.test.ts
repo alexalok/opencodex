@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,6 +23,8 @@ import { parseSpendJournalRecord, SPEND_LEDGER_JOURNAL_FILENAME } from "../../sr
 
 let releaseInheritedSpendHome: (() => void) | undefined;
 // Taken per inherited-home dispatch because one row below installs a different home.
+useFixtureInferenceDns(["example.test", "api.anthropic.com"]);
+
 const takeInheritedSpendHome = (): void => { releaseInheritedSpendHome = acquireOwnedSpendHome(); };
 
 const config = {
@@ -269,7 +272,7 @@ describe("server terminal guard integration", () => {
       saveConfig(oauthConfig);
       const auth: string[] = [];
       globalThis.fetch = (async (input, init) => {
-        expect(String(input)).toBe("https://api.anthropic.com/v1/messages");
+        expect(capturedInferenceUrl(input, init).href).toBe("https://api.anthropic.com/v1/messages");
         auth.push(new Headers(init?.headers).get("authorization") ?? "");
         if (auth.length === 1) return Response.json({ type: "message", role: "assistant",
           content: [{ type: "text", text: "我接下来会修改相关文件。" }], stop_reason: "end_turn",

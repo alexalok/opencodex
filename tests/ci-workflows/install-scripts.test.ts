@@ -138,30 +138,12 @@ describe("install scripts", () => {
     expect(guiReadme).not.toContain("This template provides a minimal setup");
   });
 
-  test("POSIX installer matches the Node launcher prerequisite", async () => {
-    const script = await readText("scripts/install.sh");
-
+  test.each(["install.sh", "install.ps1"])("%s stages fork releases with the frozen installer", async name => {
+    const script = await readText("scripts/" + name);
     expect(script).toContain("Node.js 18+ is required");
-    // #8361: npm 12 blocks bun's postinstall by default, so a bare install produces a
-    // package whose bundled runtime never unpacked. Both installers must permit that one script.
-    expect(script).toContain("npm install -g --allow-scripts=bun @bitkyc08/opencodex");
-    expect(script).toContain("command -v ocx");
-    expect(script).toContain("ocx help");
-    expect(script).not.toContain("bun install -g @bitkyc08/opencodex");
-    expect(script).not.toContain("bun.sh/install");
-  });
-
-  test("PowerShell installer matches the Node launcher prerequisite", async () => {
-    const script = await readText("scripts/install.ps1");
-
-    expect(script).toContain("Node.js 18+ is required");
-    expect(script).toContain("& $npm.Source install -g --allow-scripts=bun @bitkyc08/opencodex");
-    expect(script).toContain("$LASTEXITCODE");
-    expect(script).toContain("Get-Command ocx.cmd");
-    expect(script).toContain("Get-Command ocx");
-    expect(script).toContain("& $ocx.Source help");
-    expect(script).not.toContain("bun install -g @bitkyc08/opencodex");
-    expect(script).not.toContain("bun.sh/install.ps1");
+    expect(script).toContain("install-fork-package.mjs");
+    expect(script).not.toContain("npm install");
+    expect(script).not.toContain("@bitkyc08/opencodex");
   });
 
   test.skipIf(process.platform === "win32")(

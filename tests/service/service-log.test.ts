@@ -21,13 +21,18 @@ async function cli(service: boolean, args = ["start", "--port", "invalid"]) {
   const env = { ...process.env, HOME: root, OPENCODEX_HOME: join(root, ".opencodex"), CODEX_HOME: join(root, ".codex") };
   delete env.OCX_SERVICE;
   if (service) env.OCX_SERVICE = "1";
-  const child = Bun.spawn([process.execPath, repoPath("src/cli/index.ts"), ...args], {
-    cwd: repoRoot(), env, stdout: "pipe", stderr: "pipe",
-  });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited,
-  ]);
-  return { stdout, stderr, code };
+  const proxy = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response(null, { status: 404 }) });
+  try {
+    mkdirSync(env.OPENCODEX_HOME, { recursive: true });
+    writeFileSync(join(env.OPENCODEX_HOME, "config.json"), JSON.stringify({ port: proxy.port, defaultProvider: "openai", providers: { openai: { adapter: "openai-responses", baseUrl: "https://api.openai.com/v1" } } }));
+    const child = Bun.spawn([process.execPath, repoPath("src/cli/index.ts"), ...args], {
+      cwd: repoRoot(), env, stdout: "pipe", stderr: "pipe",
+    });
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited,
+    ]);
+    return { stdout, stderr, code };
+  } finally { await proxy.stop(true); }
 }
 
 describe("managed service log", () => {

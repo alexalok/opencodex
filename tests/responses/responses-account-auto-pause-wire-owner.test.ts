@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +24,8 @@ import { handleResponses } from "../../src/server/responses/core";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["chatgpt.com", "example.test", "other.example.test"]);
 
 const originalFetch = globalThis.fetch;
 let previousHome: string | undefined;
@@ -99,7 +102,7 @@ for (const wire of ["Chat", "Messages"] as const) {
             ? { id: "synthetic-chat", object: "chat.completion", model: "fixture", choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }
             : { id: "synthetic-message", type: "message", role: "assistant", model: "fixture", content: [{ type: "text", text: "ok" }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } })
           : refusal();
-        sent.push({ url: String(input), credential, response });
+        sent.push({ url: capturedInferenceUrl(input, init).href, credential, response });
         return response;
       }) as typeof fetch;
       const endpoint = wire === "Chat" ? "chat/completions" : "messages";
@@ -222,7 +225,7 @@ describe("Responses handler translated Chat physical send ownership", () => {
             choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
             usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } })
           : refusal();
-        sends.push({ url: String(input), credential, response });
+        sends.push({ url: capturedInferenceUrl(input, init).href, credential, response });
         return response;
       }) as typeof fetch;
       const response = await handleResponses(new Request("http://localhost/v1/responses", {

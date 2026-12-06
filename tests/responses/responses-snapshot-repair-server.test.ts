@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync} from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +15,8 @@ import type { OcxConfig } from "../../src/types";
 import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns(["grok-codex-sparse.example.test", "grok-control-frame.example.test", "grok-sparse-terminal.example.test", "sparse-darwin-eager.example.test", "sparse-function.invalid", "sparse-off.example.test", "sparse.example.test"]);
 
 // Case-local, never file-wide: the other rows start a real server that takes the same lease.
 let releaseSpendHome: (() => void) | undefined;
@@ -102,7 +105,7 @@ function stubSparseGateway(
   includeEventNames = false,
 ): void {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const requestUrl = capturedInferenceUrl(input, init).href;
     const url = new URL(requestUrl);
     if (url.origin === origin && url.pathname.endsWith("/models")) {
       return Response.json({ data: [] });

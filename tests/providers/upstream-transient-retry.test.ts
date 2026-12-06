@@ -11,6 +11,10 @@ import { handleChatCompletions } from "../../src/server/chat-completions";
 import type { OcxConfig, OcxProviderConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns();
+
 function bodyResponse(status: number, headers?: Record<string, string>): Response {
   // ReadableStream body so cancel() is observable.
   let cancelled = false;
@@ -290,7 +294,7 @@ describe("native Chat completions and the replay refusal", () => {
       providers: {
         "replay-refusal-fixture": {
           adapter: "openai-chat",
-          baseUrl: "https://replay-refusal.example.test/v1",
+          baseUrl: "https://replay-refusal.example/v1",
           authMode: "key",
           apiKey: "sk-replay-refusal",
         },

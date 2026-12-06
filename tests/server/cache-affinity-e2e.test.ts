@@ -32,6 +32,10 @@ import { ManagementRequest } from "../helpers/management-auth";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 import { resolveDataPlaneAdmissionSecret, type DataPlaneAdmission } from "../../src/server/auth-cors";
 
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns();
+
 const REAL_FETCH = globalThis.fetch;
 let testDir = "";
 let previousHome: string | undefined;
@@ -51,7 +55,7 @@ function makeConfig(): OcxConfig {
       "affinity-e2e": {
         adapter: "openai-chat",
         authMode: "key",
-        baseUrl: "https://upstream.invalid/v1",
+        baseUrl: "https://upstream.example/v1",
         apiKey: "key-a",
         models: ["test"],
         liveModels: false,
@@ -63,7 +67,7 @@ function makeConfig(): OcxConfig {
       "affinity-chat": {
         adapter: "openai-chat",
         authMode: "key",
-        baseUrl: "https://upstream.invalid/v1",
+        baseUrl: "https://upstream.example/v1",
         apiKey: "key-a",
         models: ["test"],
         liveModels: false,
@@ -75,7 +79,7 @@ function makeConfig(): OcxConfig {
       "affinity-compact": {
         adapter: "openai-responses",
         authMode: "key",
-        baseUrl: "https://upstream.invalid/v1",
+        baseUrl: "https://upstream.example/v1",
         apiKey: "key-a",
         models: ["test"],
         liveModels: false,
@@ -87,7 +91,7 @@ function makeConfig(): OcxConfig {
       "affinity-msg": {
         adapter: "anthropic",
         authMode: "key",
-        baseUrl: "https://upstream.invalid",
+        baseUrl: "https://upstream.example",
         apiKey: "key-a",
         models: ["claude-test"],
         liveModels: false,
@@ -413,7 +417,7 @@ describe("provider cache affinity (end-to-end)", () => {
     const config = makeConfig();
     await turn(config, "destination-bound");
     const old = await turn(config, "destination-flight", undefined, undefined, false);
-    config.providers["affinity-e2e"]!.baseUrl = "https://other.invalid/v1";
+    config.providers["affinity-e2e"]!.baseUrl = "https://other.example/v1";
     config.providers["affinity-e2e"]!.apiKey = "key-b";
     saveConfig(config);
     addFinalRequestLog(nextRequestLogId(), Date.now(), old, 200);
@@ -523,14 +527,14 @@ describe("provider cache affinity (end-to-end)", () => {
       ...create(...args),
       async runTurn(_parsed, incoming, emit) {
         expect(args[0]._apiKeyAttempt?.cacheAffinity).toBe(true);
-        await (await incoming.providerFetch!("https://upstream.invalid/v1/messages", { method: "POST" })).text();
+        await (await incoming.providerFetch!("https://upstream.example/v1/messages", { method: "POST" })).text();
         const context = { generation: 1, providerNames: new Set(Object.keys(config.providers)), comboIds: new Set<string>(),
           comboTargets: new Set<string>(), codexAccountIds: new Set<string>(), oauthAccountKeys: new Set<string>(), configRoots: new Set<string>() };
         provider.apiKeyPool![0]!.key = "replacement-key";
         reconcileProviderCacheAffinity(context, config.providers);
         provider.apiKeyPool![0]!.key = "key-a";
         reconcileProviderCacheAffinity({ ...context, generation: 2 }, config.providers);
-        await expect(incoming.providerFetch!("https://upstream.invalid/v1/messages", { method: "POST" })).rejects.toThrow("unavailable during the turn");
+        await expect(incoming.providerFetch!("https://upstream.example/v1/messages", { method: "POST" })).rejects.toThrow("unavailable during the turn");
         emit({ type: "text_delta", text: "ok" }); emit({ type: "done" });
       },
     }));
@@ -844,9 +848,9 @@ describe("provider cache affinity (end-to-end)", () => {
         for (const entry of provider.apiKeyPool!) setKeyCooldown(providerName, entry.id, Date.now() + 60_000);
       }
       let sends = 0;
-      globalThis.fetch = (async (input) => {
+      globalThis.fetch = (async (input, init) => {
         sends++;
-        if (compact) expect(String(input)).toBe("https://upstream.invalid/v1/responses/compact");
+        if (compact) expect(capturedInferenceUrl(input, init).href).toBe("https://upstream.example/v1/responses/compact");
         if (kind === "adapter-recovery" && sends === 1) return Response.json({ error: { message: "rate limited" } }, {
           status: 429, headers: { "retry-after": "0" },
         });

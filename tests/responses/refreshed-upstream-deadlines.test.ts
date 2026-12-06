@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { expect, spyOn, test } from "bun:test";
 import { saveConfig } from "../../src/config";
 import { handleResponses } from "../../src/server/responses";
@@ -5,6 +6,8 @@ import { providerRequestPacingStatus, resetProviderRequestPacingForTest, waitFor
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { clearKeyCooldowns } from "../../src/providers/key-failover";
+
+useFixtureInferenceDns();
 
 for (const trigger of ["queued", "key-rotation"] as const) for (const adapter of ["openai-chat", "openai-responses", "command-code"] as const) test.each([
   { initial: "http://127.0.0.1:8000/v1", final: "https://gateway.example/v1", clocks: 1 },
@@ -28,8 +31,8 @@ for (const trigger of ["queued", "key-rotation"] as const) for (const adapter of
   const headers = Promise.withResolvers<void>();
   const parent = new AbortController();
   const sends: string[] = [];
-  globalThis.fetch = (async input => {
-    sends.push(String(input));
+  globalThis.fetch = (async (input, init) => {
+    sends.push(capturedInferenceUrl(input, init).href);
     if (trigger === "key-rotation" && sends.length === 1) {
       config.providers.fixture = { ...config.providers.fixture!, baseUrl: row.final };
       saveConfig(config);
@@ -106,7 +109,7 @@ for (const wire of ["responses", "chat", "messages"] as const) test.each([
   } } };
   saveConfig(config);
   globalThis.fetch = (async (input, init) => {
-    sends.push(String(input));
+    sends.push(capturedInferenceUrl(input, init).href);
     if (sends.length === 1) {
       config.providers.fixture = { ...config.providers.fixture!, baseUrl: row.final, apiKeySelectionRevision: "refreshed" };
       saveConfig(config);

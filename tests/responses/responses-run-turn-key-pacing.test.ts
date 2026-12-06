@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -74,6 +75,8 @@ test.each([false, true])("runTurn refresh releases the old key and readmits the 
     else process.env.OPENCODEX_HOME = previousHome;
   }
 });
+
+useFixtureInferenceDns(["example.test"]);
 
 test("a distributed runTurn does not send again after its bound key cools following output", async () => {
   const { recordDistributedKeyFailure, clearKeyCooldowns, forgetApiKeyRotationCursor } = await import("../../src/providers/key-failover");
