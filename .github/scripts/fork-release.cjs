@@ -65,13 +65,21 @@ function requiredJobs(kind,candidate,disableMacos = process.env.OCX_DISABLE_MACO
 }
 // GitHub returns newest runs first. Verify each page before accepting its evidence.
 function* workflowRuns(read, workflowId, params) {
+  let total;
+  const seen = new Set();
   for (let page = 1; page <= 10; page++) {
     params.set('page', String(page));
     const result = read(`repos/${FORK}/actions/workflows/${workflowId}/runs?${params}`);
+    if (page === 1) total = result.total_count;
+    must(total === result.total_count, 'fork evidence count changed');
     const remaining = result.total_count - (page - 1) * 100;
     must(Number.isSafeInteger(result.total_count) && remaining >= 0 &&
       Array.isArray(result.workflow_runs) && result.workflow_runs.length === Math.min(100, remaining),
       'incomplete fork evidence pagination');
+    for (const run of result.workflow_runs) {
+      must(Number.isSafeInteger(run?.id) && run.id > 0 && !seen.has(run.id), 'duplicate or malformed fork run');
+      seen.add(run.id);
+    }
     yield* result.workflow_runs;
     if (remaining <= 100) return;
   }

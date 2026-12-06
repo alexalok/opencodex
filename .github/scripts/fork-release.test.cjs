@@ -92,9 +92,22 @@ test('fork evidence can qualify a run on the second page',async()=>{
   const result=f.read(path);
   if(!path.includes('/workflows/5/runs?'))return result;
   const page=new URLSearchParams(path.split('?')[1]).get('page');
-  return {total_count:101,workflow_runs:page==='1'?Array(100).fill({}):[result.workflow_runs[1]]};
+  return {total_count:101,workflow_runs:page==='1'?Array.from({length:100},(_,i)=>({id:i+2})):[result.workflow_runs[1]]};
  };
  assert.equal((await require('./fork-release.cjs').evidence(f.branch,f.candidate,'service',read,f.policies,AUTHORITY)).ciRunId,1);
+});
+test('fork evidence rejects changing totals and duplicate run IDs across pages',async()=>{
+ for(const changed of [true,false]){
+  const f=serviceEvidenceFixture();
+  const read=path=>{
+   const result=f.read(path);
+   if(!path.includes('/workflows/5/runs?'))return result;
+   if(path.endsWith('&page=1'))return {total_count:101,workflow_runs:Array.from({length:100},(_,i)=>({id:i+1}))};
+   return {total_count:changed?100:101,workflow_runs:changed?[]:[result.workflow_runs[1]]};
+  };
+  await assert.rejects(require('./fork-release.cjs').evidence(f.branch,f.candidate,'service',read,f.policies,AUTHORITY),
+   changed?/count changed/:/duplicate or malformed/);
+ }
 });
 test('fork evidence does not skip API errors, incomplete trees/jobs, or unknown errors',async()=>{
  for(const [failure,message] of [['api','GitHub API request failed (403)'],['tree','incomplete tree'],['jobs','incomplete fork jobs'],['unknown','unexpected transport error']]) {
