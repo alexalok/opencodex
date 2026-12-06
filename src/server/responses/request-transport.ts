@@ -1246,7 +1246,7 @@ export async function prepareResponsesTransport(
                   const attempt = logCtx.activeAttempt;
                   if (attempt?.sendCount) copilotReceipt = { attempt, ordinal: attempt.ordinal, sendCount: attempt.sendCount };
                 } : undefined),
-                ...(pinned || recoveryOwner || vertexAuthority || advisorCredential || stripAdvisorBeta ? physicalSendGuardInit((finalTarget, finalHeaders) => {
+                ...physicalSendGuardInit((finalTarget, finalHeaders) => {
                     if (pinned && (!pinned.current() || !pinned.matches(finalTarget, finalHeaders))) {
                       throw new Error("Anthropic image recovery destination or credential changed before dispatch");
                     }
@@ -1257,8 +1257,9 @@ export async function prepareResponsesTransport(
                       || finalHeaders.get(advisorCredential.header) !== advisorCredential.value
                       || hasConflictingApiKeyHeaders(finalHeaders.keys(), advisorCredential.header))) throw advisorRefusal;
                     if (stripAdvisorBeta) stripHostedAdvisorBeta(finalHeaders);
-                    imageOwnerMatched = wireMatches(finalTarget, finalHeaders);
-                  }) : {}) },
+                    if (!selectionIsCurrent(binding)) throw new Error("Credential selection changed before dispatch");
+                    if (recoveryOwner) imageOwnerMatched = wireMatches(finalTarget, finalHeaders);
+                  }) },
               { providerName: route.providerName, provider: route.provider },
             )) as typeof globalThis.fetch;
             const connectTimeoutMs = providerConnectTimeoutMs(config, owner === "passthrough" ? undefined : responsesTimeoutProvider(options, route.provider));

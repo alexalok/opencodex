@@ -217,3 +217,18 @@ test("unregistering removes the rewriter", () => {
   expect(hasUpstreamRewriters()).toBe(false);
   expect(rewriteUpstream("https://a.example/x", undefined, "http").url).toBe("https://a.example/x");
 });
+
+test("nested HTTP dispatch pins a rewritten localhost sidecar to loopback", async () => {
+  registerUpstreamRewriter("local", target => { target.url = "http://localhost:8787/v1/messages"; });
+  const provider = { adapter: "openai-chat", authMode: "key", baseUrl: "https://api.example.com" } as const;
+  const capture = (async (input, init) => {
+    const url = new URL(String(input));
+    expect(["127.0.0.1", "[::1]"]).toContain(url.hostname);
+    expect(new Headers(init?.headers).get("host")).toBe("localhost:8787");
+    return new Response("sidecar");
+  }) as typeof fetch;
+  const nested = ((input, init) => sendWithConnectionPolicy(capture, input, init,
+    { providerName: "fixture", provider }, provider)) as typeof fetch;
+  const response = await sendWithConnectionPolicy(nested, provider.baseUrl);
+  expect(await response.text()).toBe("sidecar");
+});

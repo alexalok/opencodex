@@ -58,6 +58,7 @@ const pacingWebsocketDowngradeWarned = new Set<string>();
  * `dispatchOverride` performs, and an unknown symbol on a `RequestInit` is inert at the wire.
  */
 const EGRESS_DECIDED = Symbol.for("opencodex.provider-egress.decided");
+const LOOPBACK_REWRITE = Symbol("verified loopback rewrite URL");
 const UPSTREAM_REWRITTEN = Symbol.for("opencodex.plugins.upstream-rewritten");
 // Survives queued credential rebuilds and executor replacement without importing budget owners.
 const PHYSICAL_DISPATCH = Symbol.for("opencodex.physical-dispatch");
@@ -208,7 +209,8 @@ export function sendWithConnectionPolicy(
   // A rewrite onto this machine's loopback dials directly: a proxy chosen for the provider
   // (per-provider or HTTP_PROXY) cannot reach a local sidecar. The WebSocket dial does the same.
   const rewriteDone = (init as Record<symbol, unknown> | undefined)?.[UPSTREAM_REWRITTEN] === true;
-  let redirectedToLoopback = false;
+  let redirectedToLoopback = rewriteDone && (init as Record<symbol, unknown>)[LOOPBACK_REWRITE]
+    === (input instanceof Request ? input.url : String(input));
   if (!rewriteDone) {
     const original = input instanceof Request ? input.url : String(input);
     const target = rewriteUpstream(original, headers, "http");
@@ -275,7 +277,7 @@ export function sendWithConnectionPolicy(
     ...(classicalTls ? { tls: { ...(init as BunFetchRequestInit | undefined)?.tls, ecdhCurve: "X25519:P-256:P-384" } } : {}),
     ...egressInit,
     ...(decide || redirectedToLoopback ? { [EGRESS_DECIDED]: true } : {}),
-    ...{ [UPSTREAM_REWRITTEN]: true },
+    ...{ [UPSTREAM_REWRITTEN]: true, [LOOPBACK_REWRITE]: redirectedToLoopback ? target : undefined },
   };
   const send = (destination: typeof input, transportInit: RequestInit) => {
     assertSendAdmission();
