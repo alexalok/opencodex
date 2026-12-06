@@ -86,6 +86,16 @@ test('fork service evidence skips a newer unapproved policy and selects older ap
  assert.ok(!f.calls.some(path=>path.includes('/runs/2/attempts/')));
  assert.ok(f.calls.some(path=>path.includes('/runs/1/attempts/')));
 });
+test('fork evidence can qualify a run on the second page',async()=>{
+ const f=serviceEvidenceFixture();
+ const read=path=>{
+  const result=f.read(path);
+  if(!path.includes('/workflows/5/runs?'))return result;
+  const page=new URLSearchParams(path.split('?')[1]).get('page');
+  return {total_count:101,workflow_runs:page==='1'?Array(100).fill({}):[result.workflow_runs[1]]};
+ };
+ assert.equal((await require('./fork-release.cjs').evidence(f.branch,f.candidate,'service',read,f.policies,AUTHORITY)).ciRunId,1);
+});
 test('fork evidence does not skip API errors, incomplete trees/jobs, or unknown errors',async()=>{
  for(const [failure,message] of [['api','GitHub API request failed (403)'],['tree','incomplete tree'],['jobs','incomplete fork jobs'],['unknown','unexpected transport error']]) {
   const f=serviceEvidenceFixture(failure);
