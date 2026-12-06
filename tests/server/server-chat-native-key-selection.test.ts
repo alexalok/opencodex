@@ -1,5 +1,6 @@
+import * as destinationPolicy from "../../src/lib/destination-policy";
 import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -303,3 +304,17 @@ for (const cancel of [false, true]) test(`active manual key switch readmits the 
     noLeaks(config);
   } finally { abort.abort(); heldA.release(); heldB.release(); await pending.catch(() => undefined); }
 }, 10_000);
+
+test("chat refuses a key revoked while resolving the gateway", async () => {
+  const config = fixture();
+  let resolved = false;
+  spyOn(destinationPolicy, "resolvePublicAddresses").mockImplementationOnce(async () => {
+    resolved = true;
+    delete config.providers[NAME];
+    return { hostname: "gateway.example", addresses: [{ address: "203.0.113.8", family: 4 }], privateNetwork: false };
+  });
+  const result = await start(config, new AbortController());
+  expect(resolved).toBe(true);
+  expect(result.response.ok).toBe(false);
+  expect(seen).toHaveLength(0);
+});

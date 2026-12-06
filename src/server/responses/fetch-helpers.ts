@@ -82,6 +82,12 @@ export function physicalSendObserverInit(observer: AccountAutoPauseObserver | un
     onFinalSend?.(destination === target, headers);
   } } : {};
 }
+export function pinnedKeyGuard(isCurrent: () => boolean): Record<symbol, unknown> {
+  return physicalSendGuardInit((_, _headers, afterDns) => {
+    if (afterDns && !isCurrent()) throw new Error("Provider key changed during DNS resolution");
+  });
+}
+
 export function physicalSendGuardInit(guard: (destination: string, headers: Headers, afterDns: boolean) => void): Record<symbol, unknown> {
   return { [PHYSICAL_SEND_GUARD]: guard };
 }
