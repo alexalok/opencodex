@@ -31,3 +31,12 @@ test("connection refusal falls back within the validated set without replaying a
   })).rejects.toThrow("reset");
   expect(attempts).toBe(1);
 });
+
+test.each(["ConnectionRefused", "ECONNREFUSED"])("wrapped %s tries the next vetted address", async code => {
+  const pinned = { logicalUrl: "http://localhost/", input: "http://127.0.0.1/", init: {}, alternatives: ["http://[::1]/"] };
+  const response = await dispatchPinnedInference(pinned, async input => {
+    if (input === pinned.input) throw new TypeError("fetch failed", { cause: Object.assign(new Error(), { code }) });
+    return new Response(String(input));
+  });
+  expect(await response.text()).toBe(pinned.alternatives[0]);
+});

@@ -1,3 +1,4 @@
+import { isPreConnectReachabilityError } from "./upstream-reachability";
 import { clearableDeadline } from "./abort";
 import { isIP } from "node:net";
 import { providerAllowsPrivateNetwork, resolvePublicAddresses } from "./destination-policy";
@@ -89,8 +90,7 @@ export async function dispatchPinnedInference(
       return response;
     } catch (error) {
       const next = alternatives[index];
-      const code = (error as { code?: string } | null)?.code;
-      if (!next || !code || !["ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH"].includes(code)
+      if (!next || !isPreConnectReachabilityError(error)
         || init.body instanceof ReadableStream || (input instanceof Request && input.body)) throw error;
       init.signal?.throwIfAborted();
       destination = input instanceof Request ? new Request(next, input) : next;
