@@ -130,6 +130,11 @@ export async function handleClaudeRemoteRoutes(ctx: ManagementContext): Promise<
     if (typeof remotePort !== "number" || !Number.isInteger(remotePort) || remotePort < 1 || remotePort > 65535) {
       return jsonResponse({ ok: false, error: "remotePort must be an integer between 1 and 65535." }, 400, ctx.req, ctx.config);
     }
+    const intercept = (ctx.deps.getClaudeInterceptState ?? getClaudeInterceptState)();
+    const localPort = await intercept?.ensureRemoteProxy?.().catch(() => null);
+    if (!localPort) {
+      return jsonResponse({ ok: false, error: "Claude remote proxy unavailable." }, 503, ctx.req, ctx.config);
+    }
     const shouldProvision = body.provision !== false;
     let provisionResult: Awaited<ReturnType<typeof provisionRemoteHost>> | null = null;
     if (shouldProvision) {
@@ -162,8 +167,9 @@ export async function handleClaudeRemoteRoutes(ctx: ManagementContext): Promise<
       return jsonResponse({ ok: false, error: "Could not persist remote host configuration." }, 500, ctx.req, ctx.config);
     }
     adoptPersistedClaudeCode(ctx.config, outcome.value);
-    const localPort = localInterceptPort(ctx);
-    getClaudeRemoteTunnelSupervisor()?.syncHosts(configuredRemoteHosts(ctx), localPort);
+    if ((ctx.deps.getClaudeInterceptState ?? getClaudeInterceptState)() === intercept) {
+      getClaudeRemoteTunnelSupervisor()?.syncHosts(configuredRemoteHosts(ctx), localPort);
+    }
 
     return jsonResponse({
       ok: true,
@@ -202,7 +208,9 @@ export async function handleClaudeRemoteRoutes(ctx: ManagementContext): Promise<
       return jsonResponse({ ok: false, error: "Could not persist remote host removal." }, 500, ctx.req, ctx.config);
     }
     adoptPersistedClaudeCode(ctx.config, outcome.value);
-    getClaudeRemoteTunnelSupervisor()?.syncHosts(configuredRemoteHosts(ctx), localInterceptPort(ctx));
+    const supervisor = getClaudeRemoteTunnelSupervisor();
+    const remotePort = supervisor?.status()[0]?.localProxyPort;
+    if (remotePort) supervisor?.syncHosts(configuredRemoteHosts(ctx), remotePort);
 
     let deprovisioned: Awaited<ReturnType<typeof deprovisionRemoteHost>> | null = null;
     if (deprovision) {

@@ -57,6 +57,7 @@ export interface ClaudeInterceptState {
   pickerReason?: "port_in_use" | "failed" | null;
   pickerFailurePort?: number;
   proxyPort: number;
+  ensureRemoteProxy?: () => Promise<number>;
   caCertPath: string;
   /** Desktop egress proxy for picker mode; null when the picker is not wired or could not bind. */
   pickerProxyPort: number | null;
@@ -377,7 +378,23 @@ export async function startClaudeIntercept<T>(options: StartClaudeInterceptOptio
     await listener.stop(true);
     throw error;
   }
+  let remoteProxy: Promise<ConnectProxyHandle> | undefined;
   const state: ClaudeInterceptState = {
+    async ensureRemoteProxy() {
+      if (stopped) throw new Error("Claude intercept stopped");
+      remoteProxy ??= startProxy(0, {
+        interceptPort: listener.port!,
+        authToken: () => readClaudeInterceptProxyToken(configDir),
+        allowedTargets: ["api.anthropic.com:443"],
+        interceptHosts: ["api.anthropic.com"],
+      }).catch(error => {
+        remoteProxy = undefined;
+        throw error;
+      });
+      const bound = await remoteProxy;
+      if (stopped) throw new Error("Claude intercept stopped");
+      return bound.port;
+    },
     get pickerReason() { return pickerReason; },
     get pickerFailurePort() { return pickerFailurePort; },
     proxyPort: proxy.port,
@@ -401,6 +418,8 @@ export async function startClaudeIntercept<T>(options: StartClaudeInterceptOptio
       if (activePicker === ownPicker) activePicker = null;
       if (activeController === ownController) activeController = null;
       pickerProxyLive = false;
+      const remote = await remoteProxy?.catch(() => undefined);
+      await remote?.close();
       await ownPicker?.stop();
       await pickerProxy?.close();
       await proxy.close();

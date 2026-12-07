@@ -247,10 +247,11 @@ export function createOptionalListenerSet<T>(linkDeps: LinkListenerDeps = {},
       const supervisorRemote = createClaudeRemoteTunnelSupervisor({ reapOrphansOnCreate: true });
       remoteTunnelSupervisor = supervisorRemote;
       setClaudeRemoteTunnelSupervisor(supervisorRemote);
-      void claudeIntercept.ensure().then(outcome => {
+      void claudeIntercept.ensure().then(async outcome => {
         if (outcome.ok && remoteTunnelSupervisor === supervisorRemote) {
-          const hosts = ctx.config.claudeCode?.remoteHosts ?? [];
-          if (hosts.length > 0) supervisorRemote.syncHosts(hosts, outcome.state.proxyPort);
+          if (!ctx.config.claudeCode?.remoteHosts?.length || !outcome.state.ensureRemoteProxy) return;
+          const port = await outcome.state.ensureRemoteProxy();
+          if (remoteTunnelSupervisor === supervisorRemote) supervisorRemote.syncHosts(ctx.config.claudeCode?.remoteHosts ?? [], port);
         }
       }).catch(() => { /* degraded optional integration */ });
       // Last, after every listener started: JEV advisory quota follows the live config while serving.

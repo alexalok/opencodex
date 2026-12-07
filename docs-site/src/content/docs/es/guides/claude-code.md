@@ -217,6 +217,8 @@ El escritorio en sí no está reconfigurado: permanece conectado a claude.ai, y 
 
 Claude Desktop first-party enruta su pestaña Código y subagentes a través de OpenCodex. El Claude Code CLI independiente tiene un interruptor de primera parte separado. Ambos clientes leen el mismo proxy `~/.claude/settings.json` y la configuración de CA: si solo un conmutador está encendido, el otro cliente aún transita el proxy local, donde termina TLS, pero sus solicitudes Messages retransmiten a Anthropic sin cambios. Otros Anthropic caminos retransmiten sin cambios y los anfitriones no relacionados siguen siendo túneles ciegos. Con el interruptor CLI encendido, el `claude` independiente también enumera los modelos enrutados en `/model`; ver [Selector de modelos en el CLI](#model-picker-in-the-cli).
 
+Los túneles SSH creados por `ocx claude remote` solo admiten `api.anthropic.com:443`. Inicia la interceptación de Claude antes de añadir un host remoto.
+
 Las conexiones WebSocket de Remote Control a la API de Anthropic se retransmiten a través de la intercepción. Si Remote Control sigue sin estar disponible, revise los [requisitos de Remote Control](https://code.claude.com/docs/en/remote-control#requirements) de Claude Code: ajustes como `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` pueden desactivar sus comprobaciones de funciones con independencia del enrutamiento de OpenCodex.
 
 :::note[Proxy del sistema en Windows: Clash, v2rayN y proxies corporativos]

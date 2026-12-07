@@ -117,7 +117,7 @@ export function createClaudeInterceptLifecycle<T>(): ClaudeInterceptLifecycle<T>
   let stopped = false;
   let startupPending = false;
   let retryAfterStartup = false;
-  const stateOf = (bound: ClaudeInterceptHandle<T>) => ({ proxyPort: bound.proxyPort, caCertPath: bound.caCertPath, pickerProxyPort: bound.pickerProxyPort, pickerReason: bound.pickerReason ?? null, pickerFailurePort: bound.pickerFailurePort });
+  const stateOf = (bound: ClaudeInterceptHandle<T>) => ({ ensureRemoteProxy: bound.ensureRemoteProxy, proxyPort: bound.proxyPort, caCertPath: bound.caCertPath, pickerProxyPort: bound.pickerProxyPort, pickerReason: bound.pickerReason ?? null, pickerFailurePort: bound.pickerFailurePort });
   let outcome: ClaudeInterceptOutcome | null = null;
   const ensure = (): Promise<ClaudeInterceptOutcome> => {
     if (stopped) return Promise.resolve(outcome = { ok: false, reason: "stopped" });

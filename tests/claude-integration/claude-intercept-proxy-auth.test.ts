@@ -95,11 +95,11 @@ test("a linked credential directory never grants authority", () => {
   expect(readFileSync(join(external, "proxy-token"), "utf8")).toBe("D".repeat(43) + "\n");
 });
 
-function connectStatus(port: number, token?: string): Promise<number> {
+function connectStatus(port: number, token?: string, target = "api.anthropic.com:443"): Promise<number> {
   return new Promise((resolve, reject) => {
     const socket = connect({ host: "127.0.0.1", port }, () => {
       const auth = token ? `Proxy-Authorization: Basic ${Buffer.from(`opencodex:${token}`).toString("base64")}\r\n` : "";
-      socket.write(`CONNECT api.anthropic.com:443 HTTP/1.1\r\nHost: api.anthropic.com:443\r\n${auth}\r\n`);
+      socket.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n${auth}\r\n`);
     });
     socket.setTimeout(5000, () => socket.destroy(new Error("test CONNECT timed out")));
     let head = "";
@@ -136,6 +136,14 @@ test("a live intercept adopts an explicitly recreated token without restarting",
     expect(applyDesktopFirstParty(config, { opencodexConfigDir: root, claudeConfigDir: claudeHome }).ok).toBe(true);
     const old = readClaudeInterceptProxyToken(root)!;
     expect(await connectStatus(port, old)).toBe(200);
+    const remote = await handle!.ensureRemoteProxy!();
+    expect(remote).not.toBe(port);
+    expect(await handle!.ensureRemoteProxy!()).toBe(remote);
+    expect(await connectStatus(remote)).toBe(407);
+    expect(await connectStatus(remote, old)).toBe(200);
+    for (const target of ["169.254.169.254:80", "10.0.0.1:443", "example.org:443", "api.anthropic.com:8443"]) {
+      expect(await connectStatus(remote, old, target)).toBe(403);
+    }
     unlinkSync(claudeInterceptProxyTokenPath(root));
     expect(await connectStatus(port, old)).toBe(407);
     expect(await connectStatus(port)).toBe(407);

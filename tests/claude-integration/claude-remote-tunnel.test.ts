@@ -327,15 +327,23 @@ test("management API /api/claude-remote and CLI add/list/status/remove enforce a
   expect(denied?.status).toBe(403);
 
   // POST adds host (provision: false for pure API test) and starts live tunnel.
+  const unavailable = await handleManagementAPI(
+    new Request(deniedUrl, { method: "POST", headers: { Host: deniedUrl.host, "Content-Type": "application/json" }, body: JSON.stringify({ host: "gpu-box", provision: false }) }),
+    deniedUrl, live, { getClaudeInterceptState: () => null }, "admin-token", undefined, { trustedLoopback: true },
+  );
+  expect(unavailable?.status).toBe(503);
+  expect(spawned).toHaveLength(0);
+  const intercept = { proxyPort: 10101, pickerProxyPort: null, caCertPath: "", ensureRemoteProxy: async () => 19321 };
   const added = await handleManagementAPI(
     new Request(deniedUrl, { method: "POST", headers: { Host: deniedUrl.host, "Content-Type": "application/json" }, body: JSON.stringify({ host: "gpu-box", remotePort: 10250, provision: false }) }),
-    deniedUrl, live, {}, "admin-token", undefined, { trustedLoopback: true },
+    deniedUrl, live, { getClaudeInterceptState: () => intercept }, "admin-token", undefined, { trustedLoopback: true },
   );
   expect(added?.status).toBe(200);
   expect(loadConfig().claudeCode?.remoteHosts).toEqual([
     expect.objectContaining({ host: "gpu-box", remotePort: 10250, enabled: true }),
   ]);
   expect(spawned).toHaveLength(1);
+  expect(spawned[0]).toContain("127.0.0.1:10250:127.0.0.1:19321");
 
   // GET lists configured host + tunnel state.
   const listed = await handleManagementAPI(
