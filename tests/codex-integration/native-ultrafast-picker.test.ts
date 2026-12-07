@@ -323,7 +323,7 @@ describe("an Ultrafast request on the native route", () => {
     };
     if (permissions) {
       config.providers.backup = {
-        adapter: "openai-responses", baseUrl: "https://backup.invalid/v1", authMode: "key", apiKey: "fixture-api-key",
+        adapter: "openai-responses", baseUrl: "https://127.0.0.1:19103/v1", allowPrivateNetwork: true, authMode: "key", apiKey: "fixture-api-key",
         supportsServiceTier: permissions.unclassifiedBackup ? undefined : true,
         fastWire: { kind: "service-tier", canonicalToWire: { priority: "priority", ultrafast: "ultrafast" }, foreignCallerTiers: "verbatim" },
       };
