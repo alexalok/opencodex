@@ -1,7 +1,7 @@
 // Holds INV-RESTORE-01 from structure/overview.md; keep the id here if this file is split or renamed.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -54,8 +54,13 @@ describe("Codex catalog restore", () => {
     try {
       await flushWindowsSecretAclReapsBeforeRemoval(codexHome);
       await flushWindowsSecretAclReapsBeforeRemoval(opencodexHome);
+      const databases = [catalogDatabasePath];
+      const client = join(codexHome, "client");
+      if (existsSync(client)) {
+        databases.push(resolveCodexCatalogSerializationDatabasePath(resolveEffectiveUserIdentity(), realpathSync.native(client)));
+      }
       for (const suffix of ["", "-journal", "-wal", "-shm"]) {
-        rmSync(`${catalogDatabasePath}${suffix}`, { force: true });
+        for (const database of databases) rmSync(`${database}${suffix}`, { force: true });
       }
       if (existsSync(codexHome)) removeTreeWithRetry(codexHome);
       if (existsSync(opencodexHome)) removeTreeWithRetry(opencodexHome);
@@ -64,6 +69,63 @@ describe("Codex catalog restore", () => {
       else process.env.CODEX_HOME = previousCodexHome;
       if (previousOpencodexHome === undefined) delete process.env.OPENCODEX_HOME;
       else process.env.OPENCODEX_HOME = previousOpencodexHome;
+    }
+  });
+
+  for (const mode of ["sync", "async"]) {
+    test(`a hub keeps routed identities through ${mode} shutdown, restart and client cache sync`, () => {
+      const catalogPath = join(codexHome, "opencodex-catalog.json");
+      const models = [
+        { slug: "gpt-5", visibility: "list" },
+        { slug: "mock/first", visibility: "list" },
+        { slug: "mock/second", visibility: "hide" },
+      ];
+      writeFileSync(catalogPath, JSON.stringify({ models }));
+      const stopped = runScript(codexHome, opencodexHome, `
+        import { loadConfig, saveConfig } from "./src/config";
+        import { restoreNativeCodex, restoreNativeCodexAsync } from "./src/codex/inject";
+        saveConfig({ ...loadConfig(), runtimeRole: "hub" });
+        const options = { stopping: true };
+        const result = ${mode === "sync" ? "restoreNativeCodex(options)" : "await restoreNativeCodexAsync(options)"};
+        console.log(JSON.stringify(result.artifacts.catalog));
+      `);
+      expect(stopped.status).toBe(0);
+      const restarted = runScript(codexHome, opencodexHome, `
+        import { loadConfig } from "./src/config";
+        import { syncCodexOnStartIfEnabled } from "./src/codex/desired-state";
+        import { serializePersistedCatalog } from "./src/server/catalog-download";
+        const config = loadConfig();
+        if ((await syncCodexOnStartIfEnabled(config.port, config)).ran) throw Error("unexpected local injection");
+        console.log((await serializePersistedCatalog(config)).body);
+      `);
+      expect(restarted.status).toBe(0);
+      expect(JSON.parse(restarted.stdout).models).toEqual(models);
+      expect(JSON.parse(stopped.stdout).state).toBe("skipped");
+      const client = join(codexHome, "client");
+      mkdirSync(client);
+      writeFileSync(join(client, "opencodex-catalog.json"), restarted.stdout);
+      const synced = runScript(client, opencodexHome, `
+        import { invalidateCodexModelsCache } from "./src/codex/catalog/sync";
+        invalidateCodexModelsCache({ allowWhenDesiredDisabled: true });
+      `);
+      expect(synced.status).toBe(0);
+      const cache = JSON.parse(readFileSync(join(client, "models_cache.json"), "utf8"));
+      expect(cache.models).toEqual(models);
+    });
+  }
+
+  test("explicit hub restore and standalone stops still remove routed entries", () => {
+    for (const stopping of [false, true]) {
+      const path = join(codexHome, "opencodex-catalog.json");
+      writeFileSync(path, JSON.stringify({ models: [{ slug: "mock/first" }] }));
+      const restored = runScript(codexHome, opencodexHome, `
+        import { loadConfig, saveConfig } from "./src/config";
+        import { restoreNativeCodex } from "./src/codex/inject";
+        saveConfig({ ...loadConfig(), runtimeRole: "${stopping ? "standalone" : "hub"}" });
+        restoreNativeCodex({ stopping: ${stopping} });
+      `);
+      expect(restored.status).toBe(0);
+      expect(JSON.parse(readFileSync(path, "utf8")).models).toEqual([]);
     }
   });
 
