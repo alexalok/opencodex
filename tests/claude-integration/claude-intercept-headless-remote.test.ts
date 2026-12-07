@@ -10,7 +10,9 @@ import {
   shouldRouteRemoteDesktopAsCli,
 } from "../../src/claude/intercept/client-class";
 import { startConnectProxy } from "../../src/claude/intercept/connect-proxy";
-import { startClaudeInterceptListener } from "../../src/claude/intercept/listener";
+import { readClaudeInterceptProxyToken } from "../../src/claude/intercept/proxy-auth";
+import { classifyRequestPeer } from "../../src/lib/request-peer-scope";
+import { interceptedRequestPeerAddress, startClaudeInterceptListener } from "../../src/claude/intercept/listener";
 import { createLocalInterceptCa, issueLocalInterceptLeaf } from "../../src/claude/intercept/local-ca";
 import { startClaudeIntercept } from "../../src/claude/intercept/runtime";
 import { configSchema } from "../../src/config/schema/config-schema";
@@ -165,6 +167,7 @@ test("startClaudeIntercept routes SSH desktop-entrypoint requests on headless Li
     providers: {},
     claudeCode: { enabled: true, cliFirstParty: true, desktopMode: "gateway" },
   } as OcxConfig;
+  const localPeers: boolean[] = [];
   const seenRouter: string[] = [];
   const seenRelay: string[] = [];
   try {
@@ -182,6 +185,8 @@ test("startClaudeIntercept routes SSH desktop-entrypoint requests on headless Li
         return Response.json({ via: "relay" });
       }) as typeof fetch,
       dispatch: async req => {
+        const peer = interceptedRequestPeerAddress(req, "127.0.0.1");
+        localPeers.push(classifyRequestPeer("claude-intercept", peer, undefined, req.headers).local);
         seenRouter.push(await req.text());
         return Response.json({ via: "router" });
       },
@@ -197,6 +202,16 @@ test("startClaudeIntercept routes SSH desktop-entrypoint requests on headless Li
       });
       expect(await res.json()).toEqual({ via: "router" });
       expect(seenRouter).toEqual([body]);
+      const port = await headless!.ensureRemoteProxy!();
+      const remote = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "user-agent": "claude-cli/2.1.0 (external, cli)", "content-type": "application/json" },
+        proxy: `http://opencodex:${readClaudeInterceptProxyToken(root)}@127.0.0.1:${port}`,
+        tls: { ca: await Bun.file(headless!.caCertPath).text() },
+        body,
+      });
+      expect(await remote.json()).toEqual({ via: "router" });
+      expect(localPeers).toEqual([true, false]);
       expect(seenRelay).toEqual([]);
     } finally {
       await headless!.stop();

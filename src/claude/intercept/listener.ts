@@ -34,10 +34,12 @@ const RESPONSE_STRIP_HEADERS = new Set([
 
 // Bun's server.requestIP() returns null for a newly constructed Request, so keep the
 // kernel-observed peer address keyed by the rewritten Request for downstream local-only checks.
-const rewrittenRequestPeers = new WeakMap<Request, string>();
+const rewrittenRequestPeers = new WeakMap<Request, string | null>();
 
-export function interceptedRequestPeerAddress(req: Request): string | undefined {
-  return rewrittenRequestPeers.get(req);
+export function interceptedRequestPeerAddress(req: Request, socketPeer?: string): string | undefined {
+  // A reverse tunnel has a loopback TCP peer even when the original caller is remote.
+  const peer = rewrittenRequestPeers.get(req);
+  return peer === null ? undefined : socketPeer ?? peer;
 }
 
 export function isClaudeInterceptedPath(pathname: string, method: string): boolean {
@@ -102,6 +104,7 @@ export async function relayToUpstream(req: Request, upstreamBase: string, fetchI
 export interface ClaudeInterceptListenerOptions<T = undefined> {
   leaf: PemKeyPair;
   /** Router request handler; receives the loopback-rewritten request and the intercept server. */
+  remoteForward?: boolean;
   dispatch: (req: Request, server: Server<T>) => Promise<Response>;
   /** Per-request decision for every path; absent preserves the existing path split. */
   route?: (req: Request) => "router" | "relay-native";
@@ -181,7 +184,8 @@ export function startClaudeInterceptListener<T = undefined>(options: ClaudeInter
       if (!native && intercepted) {
         const rewritten = rewriteInterceptedRequest(activeReq, loopbackOrigin);
         const peerAddress = requestServer.requestIP?.(req)?.address;
-        if (peerAddress) rewrittenRequestPeers.set(rewritten, peerAddress);
+        if (options.remoteForward) rewrittenRequestPeers.set(rewritten, null);
+        else if (peerAddress) rewrittenRequestPeers.set(rewritten, peerAddress);
         return options.dispatch(rewritten, requestServer);
       }
       const upstream = native ? CLAUDE_INTERCEPT_UPSTREAM : upstreamBase;

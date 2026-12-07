@@ -181,7 +181,7 @@ export async function startClaudeIntercept<T>(options: StartClaudeInterceptOptio
     }
     return "relay-native";
   } : undefined);
-  const listener = startClaudeInterceptListener<T>({
+  const listenerOptions: ClaudeInterceptListenerOptions<T> = {
     leaf,
     dispatch: options.dispatch,
     ...(routeRequest ? { routeRequest } : {}),
@@ -192,7 +192,8 @@ export async function startClaudeIntercept<T>(options: StartClaudeInterceptOptio
     }) } : {}),
     upstreamBase: options.config.claudeCode?.anthropicBaseUrl,
     ...(options.maxRequestBodySize !== undefined ? { maxRequestBodySize: options.maxRequestBodySize } : {}),
-  });
+  };
+  const listener = startClaudeInterceptListener<T>(listenerOptions);
   let proxy: ConnectProxyHandle;
   try {
     proxy = await startProxy(claudeInterceptProxyPort(options.config, options.publicPort), {
@@ -378,12 +379,20 @@ export async function startClaudeIntercept<T>(options: StartClaudeInterceptOptio
     await listener.stop(true);
     throw error;
   }
+  let remoteListener: Server<T> | undefined;
   let remoteProxy: Promise<ConnectProxyHandle> | undefined;
   const state: ClaudeInterceptState = {
     async ensureRemoteProxy() {
       if (stopped) throw new Error("Claude intercept stopped");
+      // Keep SSH origin separate through TLS termination. Use the owning intercept
+      // server for ingress policy and the rewritten request for peer provenance.
+      remoteListener ??= startClaudeInterceptListener<T>({
+        ...listenerOptions,
+        remoteForward: true,
+        dispatch: req => options.dispatch(req, listener),
+      });
       remoteProxy ??= startProxy(0, {
-        interceptPort: listener.port!,
+        interceptPort: remoteListener.port!,
         authToken: () => readClaudeInterceptProxyToken(configDir),
         allowedTargets: ["api.anthropic.com:443"],
         interceptHosts: ["api.anthropic.com"],
@@ -420,6 +429,7 @@ export async function startClaudeIntercept<T>(options: StartClaudeInterceptOptio
       pickerProxyLive = false;
       const remote = await remoteProxy?.catch(() => undefined);
       await remote?.close();
+      await remoteListener?.stop(true);
       await ownPicker?.stop();
       await pickerProxy?.close();
       await proxy.close();
