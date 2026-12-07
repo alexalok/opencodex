@@ -180,6 +180,7 @@ beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "ocx-claude-classifier-"));
   process.env.OPENCODEX_HOME = home;
   codex = installIsolatedCodexHome("ocx-claude-classifier-codex-");
+  // Literal loopback fixtures keep direct inference DNS pinning from resolving synthetic hosts before the fetch spy.
   captured = [];
   configuredFetch = spyOn(proxyEnv, "configuredOutboundFetch").mockImplementation(async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
@@ -262,7 +263,8 @@ test("end-to-end /v1/messages splits Stage 1 and Stage 2 across providers and ke
         adapter: "openai-chat",
         authMode: "key",
         apiKey: "sk-stage1",
-        baseUrl: "https://stage1.example/v1",
+        baseUrl: "https://127.0.0.1:19101/v1",
+        allowPrivateNetwork: true,
         liveModels: false,
         models: ["fast-screen"],
       },
@@ -270,7 +272,8 @@ test("end-to-end /v1/messages splits Stage 1 and Stage 2 across providers and ke
         adapter: "openai-chat",
         authMode: "key",
         apiKey: "sk-stage2",
-        baseUrl: "https://stage2.example/v1",
+        baseUrl: "https://127.0.0.1:19102/v1",
+        allowPrivateNetwork: true,
         liveModels: false,
         models: ["deep-verdict"],
       },
@@ -306,11 +309,11 @@ test("end-to-end /v1/messages splits Stage 1 and Stage 2 across providers and ke
   expect(json2.content[0]?.text).toBe("<block>no</block>");
 
   expect(captured).toHaveLength(2);
-  expect(captured[0]!.url).toBe("https://stage1.example/v1/chat/completions");
+  expect(captured[0]!.url).toBe("https://127.0.0.1:19101/v1/chat/completions");
   expect(captured[0]!.body.model).toBe("fast-screen");
   expect(JSON.stringify(captured[0]!.body.messages)).toContain("You are a security monitor for autonomous AI coding agents.");
 
-  expect(captured[1]!.url).toBe("https://stage2.example/v1/chat/completions");
+  expect(captured[1]!.url).toBe("https://127.0.0.1:19102/v1/chat/completions");
   expect(captured[1]!.body.model).toBe("deep-verdict");
   expect(JSON.stringify(captured[1]!.body.messages)).toContain("You are a security monitor for autonomous AI coding agents.");
 }, SERVER_BUDGET_MS);
@@ -327,7 +330,8 @@ test("Stage-1 classifierStage1: native passes through to Anthropic even when mod
         adapter: "openai-chat",
         authMode: "key",
         apiKey: "sk-stage2",
-        baseUrl: "https://stage2.example/v1",
+        baseUrl: "https://127.0.0.1:19102/v1",
+        allowPrivateNetwork: true,
         liveModels: false,
         models: ["deep-verdict"],
       },
@@ -366,7 +370,7 @@ test("Stage-1 classifierStage1: native passes through to Anthropic even when mod
   expect(captured[0]!.url).toBe("https://api.anthropic.com/v1/messages");
   expect(captured[0]!.body.thinking).toEqual({ type: "disabled" });
   expect(captured[0]!.body.system).toBe(FIRST_PARTY_SECURITY_MONITOR_PROMPT);
-  expect(captured[1]!.url).toBe("https://stage2.example/v1/chat/completions");
+  expect(captured[1]!.url).toBe("https://127.0.0.1:19102/v1/chat/completions");
 }, SERVER_BUDGET_MS);
 
 test("config normalization, diagnostics, management API, and CLI round-trip 2-stage classifier settings", async () => {
