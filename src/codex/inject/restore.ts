@@ -52,7 +52,8 @@ import {
   DEFAULT_CATALOG_PATH,
   activeCodexConfigPath,
   getCodexHome,
-  readCodexCatalogBinding,
+  defaultCodexCatalogPathForConfig,
+  hasUnboundCodexCatalog,
   sameCodexCatalogPath,
   tomlString,
 } from "../paths";
@@ -554,10 +555,11 @@ function restoreCodexCatalogArtifact(
     const restored = withCatalogWriteSerialization(owningCodexHome, permit => guardedRestoreWrite(options, () => {
       // A retained model_catalog_json still feeds native Codex after routing is removed.
       // Preserve only the unbound hub catalog that /v1/catalog needs across restarts.
-      if (options.stopping && loadConfig().runtimeRole === "hub" && journaledCatalogPath
-        && readCodexCatalogBinding() === null
-        && sameCodexCatalogPath(activeCodexConfigPath(), journaledCatalogPath, readCodexCatalogPath())) {
-        return "hub" as const;
+      if (options.stopping && loadConfig().runtimeRole === "hub" && journaledCatalogPath) {
+        const path = activeCodexConfigPath();
+        if (hasUnboundCodexCatalog(path) && sameCodexCatalogPath(path, journaledCatalogPath, defaultCodexCatalogPathForConfig(path))) {
+          return "hub" as const;
+        }
       }
       if (revalidateDesiredState && shouldSyncCodexOnStart(loadConfig())) return null;
       return restoreCodexCatalogWithPermit(permit, owningCodexHome, journaledCatalogPath);

@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { hasUnboundCodexCatalog } from "../../src/codex/paths";
 import { restoreCodexCatalog } from "../../src/codex/catalog";
 import { resolveCodexCatalogSerializationDatabasePath, resolveEffectiveUserIdentity } from "../../src/codex/user-identity";
 import { flushWindowsSecretAclReapsBeforeRemoval } from "../../src/lib/windows-secret-acl";
@@ -113,6 +114,18 @@ describe("Codex catalog restore", () => {
       expect(cache.models).toEqual(models);
     });
   }
+
+  test("hub preservation requires positive evidence that native Codex has no binding", () => {
+    const path = join(codexHome, "config.toml");
+    expect(hasUnboundCodexCatalog(path)).toBe(true);
+    writeFileSync(path, 'model = "fixture"');
+    expect(hasUnboundCodexCatalog(path)).toBe(true);
+    writeFileSync(path, 'model_catalog_json = "opencodex-catalog.json"');
+    expect(hasUnboundCodexCatalog(path)).toBe(false);
+    writeFileSync(path, 'model_catalog_json = "unterminated');
+    expect(hasUnboundCodexCatalog(path)).toBe(false);
+    expect(hasUnboundCodexCatalog(codexHome)).toBe(false);
+  });
 
   test("hub stop restores a custom catalog still bound to local Codex after journal restore", () => {
     const path = join(codexHome, "custom.json");
