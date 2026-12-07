@@ -61,7 +61,8 @@ import {
   codexHeaders,
   encryptedInput,
 } from "../helpers/agent-task-recovery";
-import { installHarness, restorePool401Fetch } from "../helpers/pool-401-fetch";
+import { installDaybreakHarness, installHarness, restorePool401Fetch } from "../helpers/pool-401-fetch";
+import { daybreakAlias, daybreakBlueRow, daybreakEntitlements } from "../helpers/codex-daybreak-roster";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
@@ -80,6 +81,7 @@ useFixtureInferenceDns(["backup.example.test", "chatgpt.com"]);
 
 const ACCOUNT_ID = "work";
 const OTHER_ACCOUNT_ID = "other";
+
 let home = "";
 let previousOcxHome: string | undefined;
 let previousCodexHome: string | undefined;
@@ -812,15 +814,14 @@ describe("ordinary pool 401 refresh and replay (#2887)", () => {
 
   test("a credit hold during same-account model recovery returns a policy response without replay", async () => {
     const gatedModel = "gpt-daybreak-blue-latest";
-    const harness = installHarness({ responseForSend: () => Response.json({
+    const harness = installDaybreakHarness({ responseForSend: () => Response.json({
       detail: `The '${gatedModel}' model is not supported when using Codex with a ChatGPT account.`,
     }, { status: 400 }) });
     const response = await handleResponses(request("/v1/responses", { model: gatedModel }), config(),
       { model: "", provider: "" } as RequestLogContext, {
         resolveCodexModelEntitlements: async () => {
           if (harness.sends.length) updateAccountQuota(ACCOUNT_ID, 100, Date.now() + 3_600_000);
-          return { modelsByAccount: new Map([[ACCOUNT_ID, new Set([gatedModel])]]),
-            confirmedAccountIds: new Set([ACCOUNT_ID]), credentialIdentities: new Map() };
+          return daybreakEntitlements([ACCOUNT_ID]);
         },
       });
     expect(response.status).toBe(429);
@@ -833,7 +834,7 @@ describe("ordinary pool 401 refresh and replay (#2887)", () => {
   test("configured gated-model recovery respects a tighter caller-owned send budget", async () => {
     const model = "gpt-daybreak-blue-latest";
     const refusal = { detail: `The '${model}' model is not supported when using Codex with a ChatGPT account.` };
-    const harness = installHarness({ responseForSend: () => Response.json(refusal, { status: 400 }) });
+    const harness = installDaybreakHarness({ responseForSend: () => Response.json(refusal, { status: 400 }) });
     const cfg = config();
     cfg.providers.openai!.transientRetryOn5xx = { attempts: 5 };
     const sendBudget = createRequestExecutionBudget({
@@ -841,10 +842,7 @@ describe("ordinary pool 401 refresh and replay (#2887)", () => {
     });
     const response = await handleResponses(request("/v1/responses", { model }), cfg, { model: "", provider: "" }, {
       sendBudget,
-      resolveCodexModelEntitlements: async () => ({
-        modelsByAccount: new Map([[ACCOUNT_ID, new Set([model])]]),
-        confirmedAccountIds: new Set([ACCOUNT_ID]), credentialIdentities: new Map(),
-      }),
+      resolveCodexModelEntitlements: async () => daybreakEntitlements([ACCOUNT_ID]),
     });
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual(refusal);
@@ -1313,6 +1311,29 @@ describe("ordinary pool 401 refresh and replay (#2887)", () => {
     expect(harness.refreshes).toEqual(["refresh-grant"]);
   });
 
+  test("a Daybreak 401 replay cannot reuse Blue from the previous credential", async () => {
+    const rosters: string[] = [];
+    const harness = installHarness({
+      rosterForCredential: (account, bearer) => {
+        rosters.push(bearer);
+        const models = account === "acc-work" ? [{ slug: daybreakAlias }, {
+          slug: daybreakBlueRow.slug,
+          available_access_programs: { cyber: bearer === "Bearer rejected-access" ? ["daybreak_blue"] : ["standard"] },
+        }] : [];
+        return Response.json({ models: models.map(row => ({ ...row, supported_in_api: true, visibility: "list" })) });
+      },
+    });
+    const response = await handleResponses(request("/v1/responses", { model: daybreakAlias }), config(),
+      { model: "", provider: "" } as RequestLogContext, {
+        resolveCodexModelEntitlements: async () => daybreakEntitlements([ACCOUNT_ID]),
+      });
+    expect(response.ok).toBe(false);
+    expect(rosters).toContain("Bearer rejected-access");
+    expect(rosters).toContain("Bearer refreshed-access");
+    expect(harness.refreshes).toEqual(["refresh-grant"]);
+    expect(harness.sends).toEqual(["Bearer rejected-access"]);
+  });
+
   test("a gated-model 400 after a stored replay refuses an alternate account", async () => {
     // The narrow seam the budget leaves open, tested on the branch where it could leak. When the
     // refreshed roster no longer grants the model, retryCodexPoolOnAlternateAccount would
@@ -1332,7 +1353,7 @@ describe("ordinary pool 401 refresh and replay (#2887)", () => {
       }),
     });
     const gatedModel = "gpt-daybreak-blue-latest";
-    const harness = installHarness({
+    const harness = installDaybreakHarness({
       responseForSend: authorization => {
         if (authorization === "Bearer rejected-access") {
           return Response.json({ error: { message: "rejected bearer" } }, { status: 401 });
@@ -1366,11 +1387,7 @@ describe("ordinary pool 401 refresh and replay (#2887)", () => {
           return async () => {
             call += 1;
             const accounts = call === 1 ? [ACCOUNT_ID, OTHER_ACCOUNT_ID] : [OTHER_ACCOUNT_ID];
-            return {
-              modelsByAccount: new Map(accounts.map(id => [id, new Set([gatedModel])])),
-              confirmedAccountIds: new Set(accounts),
-              credentialIdentities: new Map(),
-            };
+            return daybreakEntitlements(accounts);
           };
         })(),
       },
@@ -1474,7 +1491,7 @@ describe("ordinary pool 401 refresh and replay (#2887)", () => {
     // retryCodexPoolOnAlternateAccount sets retryAuthCtx = firstAuthCtx and sends again to the
     // account already paying — no other account is charged, so it is outside the budget.
     const gatedModel = "gpt-daybreak-blue-latest";
-    const harness = installHarness({
+    const harness = installDaybreakHarness({
       responseForSend: (authorization, sendNumber) => {
         if (authorization === "Bearer rejected-access") {
           return Response.json({ error: { message: "rejected bearer" } }, { status: 401 });
@@ -1497,11 +1514,7 @@ describe("ordinary pool 401 refresh and replay (#2887)", () => {
       { model: "", provider: "" } as RequestLogContext,
       {
         // The single configured account stays entitled across both resolutions.
-        resolveCodexModelEntitlements: async () => ({
-          modelsByAccount: new Map([[ACCOUNT_ID, new Set([gatedModel])]]),
-          confirmedAccountIds: new Set([ACCOUNT_ID]),
-          credentialIdentities: new Map(),
-        }),
+        resolveCodexModelEntitlements: async () => daybreakEntitlements([ACCOUNT_ID]),
       },
     );
 
@@ -1543,21 +1556,14 @@ describe("Codex account retries share the workflow send ceiling", () => {
           detail: `The '${gatedModel}' model is not supported when using Codex with a ChatGPT account.`,
           send_number: sendNumber,
         });
-        const harness = installHarness({
+        const harness = installDaybreakHarness({
           responseForSend: (_authorization, sendNumber) => Response.json(responseBody(sendNumber), { status: 400 }),
         });
         const response = await handleResponses(
           request("/v1/responses", { model: gatedModel, headers: { "x-codex-parent-thread-id": rootId } }),
           config(),
           { model: "", provider: "" } as RequestLogContext,
-          {
-            ...(budget ? { sendBudget: budget } : {}),
-            resolveCodexModelEntitlements: async () => ({
-              modelsByAccount: new Map([[ACCOUNT_ID, new Set([gatedModel])]]),
-              confirmedAccountIds: new Set([ACCOUNT_ID]),
-              credentialIdentities: new Map(),
-            }),
-          },
+          budget ? { sendBudget: budget } : {},
         );
         expect(response.status).toBe(400);
         expect(await response.json()).toEqual(responseBody(limit));
@@ -1623,7 +1629,7 @@ describe("Codex account retries share the workflow send ceiling", () => {
         detail: `The '${gatedModel}' model is not supported when using Codex with a ChatGPT account.`,
         send_number: sendNumber,
       });
-      const harness = installHarness({
+      const harness = installDaybreakHarness({
         responseForSend: (_authorization, sendNumber) => {
           if (attempts !== undefined && sendNumber <= expectedSends) {
             expect(ledger.snapshot("root", rootId)?.reserved).toBe(sendNumber * 500);
@@ -1634,13 +1640,7 @@ describe("Codex account retries share the workflow send ceiling", () => {
       try {
         const response = await handleResponses(
           request("/v1/responses", { model: gatedModel, headers: { "x-codex-parent-thread-id": rootId } }),
-          cfg, logCtx, {
-            sendBudget: budget,
-            resolveCodexModelEntitlements: async () => ({
-              modelsByAccount: new Map([[ACCOUNT_ID, new Set([gatedModel])]]),
-              confirmedAccountIds: new Set([ACCOUNT_ID]), credentialIdentities: new Map(),
-            }),
-          },
+          cfg, logCtx, { sendBudget: budget },
         );
         expect({ sends: harness.sends.length, reserved: ledger.snapshot("root", rootId)?.reserved })
           .toEqual({ sends: expectedSends, reserved: expectedSends * 500 });
