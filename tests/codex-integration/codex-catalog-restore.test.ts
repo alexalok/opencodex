@@ -114,6 +114,32 @@ describe("Codex catalog restore", () => {
     });
   }
 
+  test("hub stop restores a custom catalog still bound to local Codex after journal restore", () => {
+    const path = join(codexHome, "custom.json");
+    const configPath = join(codexHome, "config.toml");
+    const binding = 'model_catalog_json = "custom.json"';
+    writeFileSync(configPath, binding + "\n");
+    writeFileSync(path, JSON.stringify({ models: [{ slug: "mock/first" }, { slug: "gpt-5" }] }));
+    const stopped = runScript(codexHome, opencodexHome, `
+      import { loadConfig, saveConfig } from "./src/config";
+      import { injectCodexConfig, restoreNativeCodex } from "./src/codex/inject";
+      import { readCodexCatalogPath } from "./src/codex/paths";
+      const config = {
+        ...loadConfig(), runtimeRole: "hub", hostname: "100.64.0.10",
+        unauthenticatedLoopbackListener: { enabled: true, port: 10102 },
+      };
+      saveConfig(config);
+      const injected = await injectCodexConfig(config.port, config, { catalogPath: readCodexCatalogPath() });
+      if (!injected.success) throw Error(injected.message);
+      const result = restoreNativeCodex({ stopping: true });
+      console.log(JSON.stringify(result.artifacts.catalog));
+    `);
+    expect(stopped.status).toBe(0);
+    expect(JSON.parse(stopped.stdout).removed).toBe(1);
+    expect(readFileSync(configPath, "utf8").trim()).toBe(binding);
+    expect(JSON.parse(readFileSync(path, "utf8")).models).toEqual([{ slug: "gpt-5" }]);
+  });
+
   test("explicit hub restore and standalone stops still remove routed entries", () => {
     for (const stopping of [false, true]) {
       const path = join(codexHome, "opencodex-catalog.json");

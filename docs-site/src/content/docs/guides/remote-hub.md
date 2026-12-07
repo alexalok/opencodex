@@ -71,7 +71,8 @@ ocx connect status
 ocx sync
 ```
 
-Stopping a hub preserves its active catalog for clients that sync after restart. Before and after
+Stopping a hub preserves its server catalog for clients that sync after restart. If local Codex
+still uses that file through `model_catalog_json`, shutdown restores its native rows. Before and after
 an upgrade, compare routed model slugs in authenticated `GET /v1/catalog` responses. A healthy
 `/v1/models` response alone does not verify the catalog clients download.
 

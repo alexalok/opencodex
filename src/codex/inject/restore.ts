@@ -50,7 +50,10 @@ import {
 import {
   CODEX_CONFIG_PATH,
   DEFAULT_CATALOG_PATH,
+  activeCodexConfigPath,
   getCodexHome,
+  readCodexCatalogBinding,
+  sameCodexCatalogPath,
   tomlString,
 } from "../paths";
 import {
@@ -549,9 +552,11 @@ function restoreCodexCatalogArtifact(
   const owningCodexHome = getCodexHome();
   try {
     const restored = withCatalogWriteSerialization(owningCodexHome, permit => guardedRestoreWrite(options, () => {
-      // Hub startup can skip local injection entirely. Keep the file /v1/catalog will
-      // read after restart, but still clean a displaced, journal-owned injection path.
-      if (options.stopping && loadConfig().runtimeRole === "hub" && journaledCatalogPath === readCodexCatalogPath()) {
+      // A retained model_catalog_json still feeds native Codex after routing is removed.
+      // Preserve only the unbound hub catalog that /v1/catalog needs across restarts.
+      if (options.stopping && loadConfig().runtimeRole === "hub" && journaledCatalogPath
+        && readCodexCatalogBinding() === null
+        && sameCodexCatalogPath(activeCodexConfigPath(), journaledCatalogPath, readCodexCatalogPath())) {
         return "hub" as const;
       }
       if (revalidateDesiredState && shouldSyncCodexOnStart(loadConfig())) return null;
