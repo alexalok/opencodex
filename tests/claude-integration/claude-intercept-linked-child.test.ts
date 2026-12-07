@@ -175,6 +175,18 @@ test("startLinkedChildClaudeIntercept relays routed calls over Link and passes n
     expect(await boundRes.json()).toEqual({ id: "msg_home", via: "hub-link", model: "xai/grok-4.7" });
 
     // 3) Native Claude model -> passthrough directly to real upstream with caller credential intact.
+    const directedRes = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "user-agent": "claude-cli/2.1.0 (external, cli)",
+        "authorization": "Bearer claude-sub-secret",
+      },
+      body: JSON.stringify({ model: "claude-opus-4-6", system: "<!-- ocx-route: xai/grok-4.7 -->", messages: [{ role: "user", content: "hi" }] }),
+      proxy: proxyUrl,
+      tls: { ca: caPem },
+    });
+    expect((await directedRes.json() as { via: string }).via).toBe("hub-link");
     const nativeRes = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
@@ -193,6 +205,7 @@ test("startLinkedChildClaudeIntercept relays routed calls over Link and passes n
     expect(homeSeen).toEqual([
       { path: "/v1/messages", auth: "Bearer test-link-key", callerKey: null, model: "ocx-claude-openai--gpt-5.4" },
       { path: "/v1/messages", auth: "Bearer test-link-key", callerKey: null, model: "xai/grok-4.7" },
+      { path: "/v1/messages", auth: "Bearer test-link-key", callerKey: null, model: "claude-opus-4-6" },
     ]);
     // Native subscription call never touched Home Hub and kept its own credential to Anthropic.
     expect(upstreamSeen).toEqual([

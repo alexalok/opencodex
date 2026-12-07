@@ -90,6 +90,30 @@ test("CONNECT bind EADDRINUSE records its occupied port", async () => {
   } finally { await blocker.close(); }
 });
 
+test("on-demand intercept recovery notifies remote forwarding after a failed startup", async () => {
+  let bound = 0;
+  const lifecycle = createClaudeInterceptLifecycle(async handle => {
+    expect(await handle.ensureRemoteProxy!()).not.toBe(handle.proxyPort);
+    bound++;
+  });
+  owners.push(lifecycle);
+  const live = config();
+  live.claudeCode = { enabled: true, intercept: { port: 0, picker: false } };
+  let blocked = true;
+  lifecycle.start({
+    config: live, publicPort: 10100, configDir: root, dispatch: async () => new Response(),
+    startProxy: async (_port, opts) => {
+      if (blocked) throw new Error("fixture bind unavailable");
+      return startConnectProxy(0, opts);
+    },
+  });
+  expect((await lifecycle.ensure()).ok).toBe(false);
+  expect(bound).toBe(0);
+  blocked = false;
+  expect((await lifecycle.ensure()).ok).toBe(true);
+  expect(bound).toBe(1);
+});
+
 test("prechecks distinguish client role and ephemeral public ports", async () => {
   for (const [runtimeRole, reason] of [["client", "client_role"], ["standalone", "ephemeral_port"]] as const) {
     const live = config(); live.runtimeRole = runtimeRole; live.claudeCode!.enabled = true;

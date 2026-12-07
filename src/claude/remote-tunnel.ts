@@ -1,4 +1,6 @@
-import { spawn, spawnSync } from "node:child_process";
+import { readClientStopProcessStart } from "../client/stop-teardown-owner";
+import { readProcessCommandLine } from "../config/process-state";
+import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { atomicWriteFile } from "../config/atomic-write";
@@ -86,6 +88,7 @@ export interface RemoteTunnelPidRecord {
   remotePort: number;
   localProxyPort: number;
   startedAt: string;
+  processStart?: string;
 }
 
 export function remoteTunnelsPidFilePath(configDir = getConfigDir()): string {
@@ -112,6 +115,7 @@ export function readRemoteTunnelPids(configDir = getConfigDir()): RemoteTunnelPi
           remotePort: rec.remotePort,
           localProxyPort: rec.localProxyPort,
           startedAt: rec.startedAt,
+          processStart: typeof rec.processStart === "string" ? rec.processStart : undefined,
         });
       }
     }
@@ -143,13 +147,11 @@ function defaultIsPidAlive(pid: number): boolean {
   }
 }
 
-function defaultIsOurTunnelPid(pid: number): boolean {
-  if (process.platform === "win32") return false;
+function defaultIsOurTunnelPid(pid: number, record: RemoteTunnelPidRecord): boolean {
+  if (!record.processStart || process.platform === "win32") return false;
   try {
-    const res = spawnSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8", timeout: 1500 });
-    if (res.status !== 0) return false;
-    const cmd = (res.stdout ?? "").trim();
-    return /\bssh\b/.test(cmd) && cmd.includes("ExitOnForwardFailure=yes");
+    const expected = buildClaudeRemoteTunnelArgv(record).join(" ");
+    return readProcessCommandLine(pid) === expected && readClientStopProcessStart(pid) === record.processStart;
   } catch {
     return false;
   }
@@ -157,7 +159,7 @@ function defaultIsOurTunnelPid(pid: number): boolean {
 
 export interface ReapOrphanTunnelsDeps {
   isPidAlive?: (pid: number) => boolean;
-  isOurTunnelPid?: (pid: number) => boolean;
+  isOurTunnelPid?: (pid: number, record: RemoteTunnelPidRecord) => boolean;
   kill?: (pid: number, signal: NodeJS.Signals) => void;
 }
 
@@ -178,7 +180,7 @@ export function reapOrphanRemoteTunnels(
   for (const record of records) {
     if (record.pid <= 1 || record.pid === process.pid) continue;
     if (!isPidAlive(record.pid)) continue;
-    if (!isOurTunnelPid(record.pid)) continue;
+    if (!isOurTunnelPid(record.pid, record)) continue;
     try {
       kill(record.pid, "SIGTERM");
       reaped += 1;
@@ -263,6 +265,7 @@ interface ManagedTunnelEntry {
   child: TunnelChildProcess | null;
   pid: number | null;
   startedAt: string | null;
+  processStart?: string;
   attempts: number;
   backoffAttempt: number;
   lastConnectedAt: string | null;
@@ -290,6 +293,7 @@ export function createClaudeRemoteTunnelSupervisor(
 
   const entries = new Map<string, ManagedTunnelEntry>();
   let supervisorStopped = false;
+  const pendingStops = new Set<Promise<void>>();
 
   const flushPids = (): void => {
     const records: RemoteTunnelPidRecord[] = [];
@@ -301,6 +305,7 @@ export function createClaudeRemoteTunnelSupervisor(
           remotePort: entry.remotePort,
           localProxyPort: entry.localProxyPort,
           startedAt: entry.startedAt,
+          processStart: entry.processStart,
         });
       }
     }
@@ -343,6 +348,7 @@ export function createClaudeRemoteTunnelSupervisor(
 
     entry.child = child;
     entry.pid = child.pid ?? null;
+    entry.processStart = entry.pid ? readClientStopProcessStart(entry.pid) : undefined;
     entry.startedAt = new Date().toISOString();
     flushPids();
 
@@ -447,7 +453,9 @@ export function createClaudeRemoteTunnelSupervisor(
         const next = desired.get(host);
         if (!next || next.remotePort !== existing.remotePort || existing.localProxyPort !== localProxyPort) {
           entries.delete(host);
-          void stopEntry(existing);
+          const pending = stopEntry(existing);
+          pendingStops.add(pending);
+          void pending.then(() => pendingStops.delete(pending), () => pendingStops.delete(pending));
         }
       }
       // Start new entries.
@@ -485,7 +493,7 @@ export function createClaudeRemoteTunnelSupervisor(
     async stop() {
       supervisorStopped = true;
       const all = [...entries.values()];
-      await Promise.all(all.map(stopEntry));
+      await Promise.all([...pendingStops, ...all.map(stopEntry)]);
       persistRemoteTunnelPids(configDir, []);
     },
   };

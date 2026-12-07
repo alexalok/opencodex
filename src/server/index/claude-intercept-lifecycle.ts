@@ -109,7 +109,7 @@ export async function loadPickerRoutesFromCatalog(deps: LoadPickerRoutesDeps = {
   };
 }
 
-export function createClaudeInterceptLifecycle<T>(): ClaudeInterceptLifecycle<T> {
+export function createClaudeInterceptLifecycle<T>(onBound?: (handle: ClaudeInterceptHandle<T>) => Promise<void>): ClaudeInterceptLifecycle<T> {
   let listener: Server<T> | null = null;
   let options: StartClaudeInterceptOptions<T> | undefined;
   let handle: ClaudeInterceptHandle<T> | null = null;
@@ -153,6 +153,9 @@ export function createClaudeInterceptLifecycle<T>(): ClaudeInterceptLifecycle<T>
         });
         if (!handle) return { ok: false, reason: "disabled" };
         listener = handle.listener;
+        if (!stopped && onBound) {
+          await onBound(handle).catch(() => console.warn("Claude remote forwarding unavailable"));
+        }
         console.log(`🔐 Claude intercept proxy active on http://127.0.0.1:${handle.proxyPort} (CONNECT api.anthropic.com → local TLS)`);
         return { ok: true, state: stateOf(handle) };
       } catch (error) {

@@ -142,6 +142,7 @@ test("tunnel supervisor tracks PIDs, reaps orphans safely, reconnects with bound
   // Now exercise live supervisor lifecycle with mock child processes.
   const spawned: Array<{ argv: string[]; proc: TunnelChildProcess; emitExit: (code: number | null) => void; signals: string[] }> = [];
   let nextPid = 9001;
+  let exited = false;
   const supervisor = createClaudeRemoteTunnelSupervisor({
     configDir: root,
     baseBackoffMs: 15,
@@ -156,7 +157,7 @@ test("tunnel supervisor tracks PIDs, reaps orphans safely, reconnects with bound
         pid,
         kill(signal = "SIGTERM") {
           signals.push(signal);
-          setTimeout(() => exitCb?.(0, signal), 5);
+          setTimeout(() => { exited = true; exitCb?.(0, signal); }, 5);
           return true;
         },
         onExit(cb) { exitCb = cb; },
@@ -183,10 +184,12 @@ test("tunnel supervisor tracks PIDs, reaps orphans safely, reconnects with bound
   expect(spawned).toHaveLength(2);
   expect(readRemoteTunnelPids(root)[0]!.pid).toBe(9002);
 
-  // Stop tears down cleanly and removes PID file entries.
+  // Removing a host must not let shutdown return before its child exits.
+  supervisor.syncHosts([], 10200);
   await supervisor.stop();
   expect(spawned[1]!.signals).toContain("SIGTERM");
-  expect(supervisor.hostStatus("gpu-box")?.state).toBe("stopped");
+  expect(exited).toBe(true);
+  expect(supervisor.hostStatus("gpu-box")).toBeNull();
   expect(readRemoteTunnelPids(root)).toEqual([]);
 });
 

@@ -110,7 +110,7 @@ export interface ClaudeInterceptListenerOptions<T = undefined> {
    * buffers the request body once and reconstructs the Request transparently for downstream
    * dispatch or upstream relay; leaving it uncalled preserves streaming zero-copy behavior.
    */
-  routeRequest?: (req: Request, peekModel: () => Promise<string | null>) => Promise<"router" | "relay-native"> | "router" | "relay-native";
+  routeRequest?: (req: Request, peekModel: (inspect?: (body: unknown) => void) => Promise<string | null>) => Promise<"router" | "relay-native"> | "router" | "relay-native";
   /**
    * Rows to merge into a relayed Claude Code CLI picker catalog, or null to relay it unchanged.
    * Consulted for every catalog GET, including ones `route` sends to the native upstream.
@@ -152,13 +152,14 @@ export function startClaudeInterceptListener<T = undefined>(options: ClaudeInter
       let native: boolean;
       if (options.routeRequest) {
         let bufferedBody: Uint8Array | null = null;
-        const peekModel = async (): Promise<string | null> => {
+        const peekModel = async (inspect?: (body: unknown) => void): Promise<string | null> => {
           if (!intercepted) return null;
           if (bufferedBody === null) {
             bufferedBody = new Uint8Array(await req.arrayBuffer());
           }
           try {
             const parsed = JSON.parse(new TextDecoder().decode(bufferedBody)) as { model?: unknown };
+            inspect?.(parsed);
             return typeof parsed?.model === "string" ? parsed.model : null;
           } catch {
             return null;

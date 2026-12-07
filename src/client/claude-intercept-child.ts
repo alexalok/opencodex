@@ -1,3 +1,4 @@
+import { extractOcxRouteDirective } from "../claude/inbound-model-options";
 import type { Server } from "bun";
 import { observeClaudeDesktopMode } from "../claude/desktop-first-party";
 import { firstPartyDesired } from "../claude/first-party-settings";
@@ -76,8 +77,8 @@ async function maybeRewriteModelBody(req: Request, cc?: OcxClaudeCodeConfig): Pr
   } catch {
     return new Request(req.url, { method: req.method, headers: new Headers(req.headers), body: raw, signal: req.signal });
   }
-  const decision = resolveChildInterceptRoute(parsed.model, cc);
-  const body = decision.kind === "link" && decision.rewrittenModel
+  const decision = extractOcxRouteDirective(parsed) ? null : resolveChildInterceptRoute(parsed.model, cc);
+  const body = decision?.kind === "link" && decision.rewrittenModel
     ? JSON.stringify({ ...parsed, model: decision.rewrittenModel })
     : raw;
   const headers = new Headers(req.headers);
@@ -134,7 +135,9 @@ export async function startLinkedChildClaudeIntercept(
       const clientDecision = interceptRouteFor(client, desired, { routeRemoteDesktopAsCli });
       const eligible = clientDecision === "router" || (client === "desktop" && desired.cli);
       if (!eligible) return "relay-native";
-      const model = await peekModel();
+      let directed = false;
+      const model = await peekModel(body => { directed = !!extractOcxRouteDirective(body); });
+      if (directed) return "router";
       const childRoute = resolveChildInterceptRoute(model, options.config.claudeCode);
       return childRoute.kind === "link" ? "router" : "relay-native";
     },
