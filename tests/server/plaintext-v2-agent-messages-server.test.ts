@@ -175,7 +175,7 @@ describe("plaintext v2 agent messages at the Responses server boundary", () => {
     takeInheritedSpendHome();
     const sent: Array<{ model: string; namespace: string }> = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
+      const url = capturedInferenceUrl(input, init);
       if (url.origin !== "https://chatgpt.com" || !url.pathname.endsWith("/responses")) {
         throw new Error("Unexpected destination in per-model fixture");
       }
