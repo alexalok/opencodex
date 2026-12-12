@@ -726,13 +726,13 @@ export async function prepareResponsesTransport(
     }
     options.onBridgeUsageBound?.();
   };
-  const selectionIsCurrent = (binding: DispatchBinding | undefined): boolean => {
+  const selectionIsCurrent = (binding: DispatchBinding | undefined, claimedFamily?: number): boolean => {
     if (!anthropicAdmissionIsCurrent()) return false;
     if (route.provider.authMode === "forward") return true;
     if (!binding) return false;
     if (binding.kind === "api-key") return providerApiKeySelectionIsCurrent(config, route.providerName, binding.provider);
     if (binding.snapshot.provider !== route.providerName) return false;
-    if (anthropicInstance) {
+    if (anthropicInstance && claimedFamily === undefined) {
       anthropicRouteDecision = currentAnthropicRouteDecision();
       if (anthropicRouteDecision && !routeCandidates(anthropicRouting!.getEligibleAnthropicAccounts(Date.now(), route.modelId), anthropicRouteDecision).includes(binding.snapshot.accountId)) return false;
     }
@@ -740,7 +740,9 @@ export async function prepareResponsesTransport(
     const row = getAccountCredentialWithStatus(route.providerName, binding.snapshot.accountId);
     return selected?.accountId === binding.selection.accountId && selected?.revision === binding.selection.revision
       && !!row && !row.paused && !row.needsReauth && row.credential.expires > Date.now()
-      && (anthropicInstance === undefined || !anthropicRouting!.getAnthropicAccountHealthSnapshot(binding.snapshot.accountId) && !anthropicRatePolicy!.anthropicRatePauseUntil(binding.snapshot.accountId) && !anthropicQuota!.anthropicFamilyRejected(binding.snapshot.accountId, route.modelId))
+      && (anthropicInstance === undefined || !anthropicRouting!.getAnthropicAccountHealthSnapshot(binding.snapshot.accountId) && !anthropicRatePolicy!.anthropicRatePauseUntil(binding.snapshot.accountId) && (claimedFamily === undefined
+        ? !anthropicQuota!.anthropicFamilyRejected(binding.snapshot.accountId, route.modelId)
+        : claimedFamily === anthropicQuota!.anthropicFamilyQuotaGeneration(binding.snapshot.accountId)))
       && (!genericAffinityMode
         || genericSessionAccountEligible(config, route.providerName, binding.snapshot.accountId, route.modelId, Date.now(), true))
       && credentialGeneration(row.credential) === binding.snapshot.generation;
@@ -1207,6 +1209,8 @@ export async function prepareResponsesTransport(
           // apply a host-scoped decision to a different host.
           const releaseFamily = snapshot ? anthropicQuota!.claimAnthropicFamilyRevalidation(snapshot.accountId, route.modelId) : () => {};
           if (!releaseFamily) throw new AnthropicAccountCooldownError(1);
+          // Re-entering pool selection would reject this send's own single-flight reservation.
+          const claimedFamily = snapshot ? anthropicQuota!.anthropicFamilyQuotaGeneration(snapshot.accountId) : undefined;
           const observeAutoPause = captureAccountAutoPauseAttempt(route.providerName, binding?.kind === "api-key" ? binding.provider : route.provider,
             { config, oauth: binding?.kind === "oauth" ? binding.snapshot : undefined }, new Headers(dispatchInit.headers));
           let response: Response | undefined;
@@ -1246,7 +1250,7 @@ export async function prepareResponsesTransport(
                   const attempt = logCtx.activeAttempt;
                   if (attempt?.sendCount) copilotReceipt = { attempt, ordinal: attempt.ordinal, sendCount: attempt.sendCount };
                 } : undefined),
-                ...(pinned || recoveryOwner || vertexAuthority || advisorCredential || stripAdvisorBeta ? physicalSendGuardInit((finalTarget, finalHeaders) => {
+                ...physicalSendGuardInit((finalTarget, finalHeaders, afterDns) => {
                     if (pinned && (!pinned.current() || !pinned.matches(finalTarget, finalHeaders))) {
                       throw new Error("Anthropic image recovery destination or credential changed before dispatch");
                     }
@@ -1257,8 +1261,12 @@ export async function prepareResponsesTransport(
                       || finalHeaders.get(advisorCredential.header) !== advisorCredential.value
                       || hasConflictingApiKeyHeaders(finalHeaders.keys(), advisorCredential.header))) throw advisorRefusal;
                     if (stripAdvisorBeta) stripHostedAdvisorBeta(finalHeaders);
-                    imageOwnerMatched = wireMatches(finalTarget, finalHeaders);
-                  }) : {}) },
+                    if (afterDns && (!selectionIsCurrent(binding, claimedFamily)
+                      || (physicalOwner && !anthropicPhysicalSendOwnershipIsCurrent(physicalOwner)))) {
+                      throw new Error("Credential selection changed before dispatch");
+                    }
+                    if (recoveryOwner) imageOwnerMatched = wireMatches(finalTarget, finalHeaders);
+                  }) },
               { providerName: route.providerName, provider: route.provider },
             )) as typeof globalThis.fetch;
             const connectTimeoutMs = providerConnectTimeoutMs(config, owner === "passthrough" ? undefined : responsesTimeoutProvider(options, route.provider));

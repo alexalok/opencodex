@@ -4,6 +4,7 @@
  * with the target file untouched. The bridged paths already fail closed on the same condition
  * (`declaredToolNames`, src/bridge/sse.ts); these pin the passthrough's equivalent.
  */
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   collectDeclaredNamelessClientCallTypes,
@@ -32,6 +33,8 @@ import { readAll, streamFromText } from "../helpers/sse-stream";
 // spend-journal writer lease and its dispatch is refused before it reaches its own contract.
 // Dropped in teardown so a case that throws mid-assertion cannot leave the lease behind.
 let releaseSpendHome: (() => void) | undefined;
+useFixtureInferenceDns(["fixture.test", "api.x.ai", "api.x.ai.evil.test", "cli-chat-proxy.grok.com"]);
+
 const takeSpendHome = (): void => { releaseSpendHome ??= acquireOwnedSpendHome(); };
 afterEach(() => { releaseSpendHome?.(); releaseSpendHome = undefined; });
 

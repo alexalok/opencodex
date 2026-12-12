@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 /** Offline wire contracts for #7816; no model task-selection claim. */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createOpenAIChatAdapter } from "../../src/adapters/openai-chat";
@@ -10,6 +11,8 @@ import { handleResponses } from "../../src/server/responses";
 import { completedPayload, compactionRequest, drainCompactionResponseState, installCompactionRoutingAclFixture, jsonResponse, keyProviderConfig, sseResponse } from "../helpers/compaction-routing-fixtures";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { withTestTranslatorBudget } from "../helpers/translator-budget";
+
+useFixtureInferenceDns(["api.openai.com", "chatgpt.com"]);
 
 const user = (text: string) => ({ type: "message", role: "user", content: [{ type: "input_text", text }] });
 const requestA = user("Inspect sample.txt and tell me whether it is readable.");

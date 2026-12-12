@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync} from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,6 +20,8 @@ import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { markBodyNonPersistable, rememberResponseState, previousResponseProviderState } from "../../src/responses/state";
+
+useFixtureInferenceDns(["another.example.test", "chatgpt.com", "chatgpt.com.example.test", "first.example.test", "foreign.example.test", "second.example.test"]);
 
 const originalFetch = globalThis.fetch;
 const originalOpenCodexHome = process.env.OPENCODEX_HOME;
@@ -622,7 +625,7 @@ describe("opaque blob recovery through /v1/responses", () => {
     } };
     const outbound: Array<{ url: string; body: Record<string, unknown> }> = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
+      const url = capturedInferenceUrl(input, init).href;
       outbound.push({ url, body: JSON.parse(String(init?.body)) });
       return url.includes("foreign.example.test")
         ? Response.json({ error: { type: "invalid_request_error", code: "model_not_found", message: "model not found" } }, { status: 404 })
@@ -1573,7 +1576,7 @@ data: ${JSON.stringify(created)}
       ["second", []],
     ]);
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
+      const url = capturedInferenceUrl(input, init).href;
       const provider = url.includes("first.example.test") ? "first" : "second";
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       outbound.get(provider)!.push(body);
@@ -1660,7 +1663,7 @@ describe("reasoning replay serving identity commit through /v1/responses", () =>
       ["second", []],
     ]);
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const provider = String(input).includes("first.example.test") ? "first" : "second";
+      const provider = capturedInferenceUrl(input, init).href.includes("first.example.test") ? "first" : "second";
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       outbound.get(provider)!.push(body);
       if (provider === "first" && hasBlob(body)) return rejection(XAI_DECODE_ERROR);

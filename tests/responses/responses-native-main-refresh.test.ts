@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -30,6 +31,8 @@ import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { setAsyncIcaclsRunnerForTests, setIcaclsRunnerForTests } from "../../src/lib/windows-secret-acl";
 import { setSyntheticWindowsPrincipalForTests } from "../../src/lib/windows-user-principal";
+
+useFixtureInferenceDns(["chatgpt.com", "fallback.test"]);
 
 /** Smallest complete Anthropic stream: the combo's second target has to actually answer. */
 const ANTHROPIC_SSE = [
@@ -137,7 +140,7 @@ function install401ThenRefreshHarness(): { sends: string[]; refreshes: string[] 
   const sends: string[] = [];
   const refreshes: string[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
+    const url = capturedInferenceUrl(input, init);
     if (url.hostname === "auth.openai.com") {
       const refresh = (JSON.parse(String(init?.body)) as { refresh_token?: string }).refresh_token ?? "";
       refreshes.push(refresh);
@@ -213,7 +216,7 @@ describe("native main 401 refresh and replay", () => {
       } };
       const sends: Headers[] = [];
       globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = new URL(input instanceof Request ? input.url : String(input));
+        const url = capturedInferenceUrl(input, init);
         if (!url.pathname.endsWith("/responses") && !url.pathname.endsWith("/responses/compact")) {
           return Response.json({ rate_limit: { primary_window: { used_percent: 10 } } });
         }
@@ -269,7 +272,7 @@ describe("native main 401 refresh and replay", () => {
       expect(admission?.source).toBe("bearer");
       const sent: Headers[] = [];
       globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = new URL(input instanceof Request ? input.url : String(input));
+        const url = capturedInferenceUrl(input, init);
         if (url.pathname.endsWith("/responses") || url.pathname.endsWith("/responses/compact")) {
           sent.push(new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)));
           return Response.json({ id: "resp_direct", object: "response", status: "completed", output: [] });
@@ -307,7 +310,7 @@ describe("native main 401 refresh and replay", () => {
     const sends: Headers[] = [];
     const refreshes: string[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
+      const url = capturedInferenceUrl(input, init);
       if (url.hostname === "auth.openai.com") {
         refreshes.push(url.pathname);
         return Response.json({ error: "invalid_grant" }, { status: 400 });
@@ -357,7 +360,7 @@ describe("native main 401 refresh and replay", () => {
     const sends: string[] = [];
     let refreshes = 0;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
+      const url = capturedInferenceUrl(input, init);
       if (url.hostname === "auth.openai.com") {
         refreshes += 1;
         return Response.json({
@@ -491,7 +494,7 @@ describe("native main 401 refresh and replay", () => {
       const sends: string[] = [];
       const refreshes: string[] = [];
       globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = new URL(input instanceof Request ? input.url : String(input));
+        const url = capturedInferenceUrl(input, init);
         if (url.hostname === "auth.openai.com") {
           refreshes.push((JSON.parse(String(init?.body)) as { refresh_token?: string }).refresh_token ?? "");
           return Response.json({
@@ -548,7 +551,7 @@ describe("native main 401 refresh and replay", () => {
     const sends: string[] = [];
     const refreshes: string[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
+      const url = capturedInferenceUrl(input, init);
       if (url.hostname === "auth.openai.com") {
         refreshes.push((JSON.parse(String(init?.body)) as { refresh_token?: string }).refresh_token ?? "");
         return Response.json(refusal.body, { status: refusal.status });
@@ -698,7 +701,7 @@ describe("native main 401 refresh and replay", () => {
         controller.abort("websocket turn superseded or closed");
 
         const response = await pending;
-        expect(response.status).toBe(499);
+        expect(response.status, await response.clone().text()).toBe(499);
         expect(isAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID)).toBe(false);
       } finally {
         anySpy.mockRestore();
@@ -730,7 +733,7 @@ describe("native main 401 refresh and replay", () => {
     let fallbackSends = 0;
     let whamSends = 0;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
+      const url = capturedInferenceUrl(input, init);
       if (url.hostname === "auth.openai.com") {
         refreshes.push((JSON.parse(String(init?.body)) as { refresh_token?: string }).refresh_token ?? "");
         return Response.json({ error: "token_invalidated" }, { status: 401 });

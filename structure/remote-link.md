@@ -1,5 +1,7 @@
 # Remote Link
 
+Child usage requests are scoped to the admitted key. Legacy requests inherit that scope. Management loopback trust on public and unauthenticated listeners requires a local peer.
+
 An attested standalone sibling can stop even when its home has a saved Link connection.
 If the sibling itself serves the saved Link, stop requires attested native Link health,
 a matching Link owner and serving generation in the pinned record, and a verified process

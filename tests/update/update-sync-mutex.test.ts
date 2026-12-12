@@ -1,3 +1,4 @@
+import { createRegistryCheckout } from "../helpers/registry-package-manifest";
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
@@ -108,7 +109,8 @@ test.skipIf(process.platform === "win32")("legacy Node and Bun update refuse a s
     const before = readFileSync(join(packageRoot, "package.json"), "utf8");
     const node = spawnSync("node", [join(packageRoot, "bin", "ocx.mjs"), "update"], { env, encoding: "utf8", timeout: 12000 });
     expect({ status: node.status, stderr: node.stderr }).toMatchObject({ status: 1, stderr: expect.stringContaining("sync-in-progress") });
-    const script = `import {runUpdate} from ${JSON.stringify(repoPath("src/update/index.ts"))}; await runUpdate();`;
+    const checkout = createRegistryCheckout(root);
+    const script = `import {runUpdate} from ${JSON.stringify(join(checkout, "src/update/index.ts"))}; await runUpdate();`;
     const bun = spawnSync(process.execPath, ["--no-env-file", "-e", script], { env, encoding: "utf8", timeout: 12000 });
     expect({ status: bun.status, stderr: bun.stderr }).toMatchObject({ status: 1, stderr: expect.stringContaining("sync-in-progress") });
     expect(readFileSync(join(packageRoot, "package.json"), "utf8")).toBe(before);

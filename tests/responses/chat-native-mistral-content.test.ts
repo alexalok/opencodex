@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,6 +8,8 @@ import { startServer } from "../../src/server";
 import { getRequestLogEntries } from "../../src/server/request-log";
 import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["api.mistral.ai"]);
 
 const thinking = { type: "thinking", thinking: [{ type: "text", text: "We" }], closed: true };
 const content = [thinking, { type: "text", text: "Hello" }, { type: "text", text: "!" }];
@@ -31,7 +34,7 @@ afterEach(() => {
 async function exchange(upstreamStream: boolean, clientStream: boolean, parts: unknown[] = content, baseUrl = "https://api.mistral.ai/v1") {
   let sends = 0;
   globalThis.fetch = (async (input, init) => {
-    const url = String(input instanceof Request ? input.url : input);
+    const url = capturedInferenceUrl(input, init).href;
     if (url !== baseUrl + "/chat/completions") throw new Error("Unexpected outbound request in fixture");
     sends++;
     const common = { id: "chatcmpl-fixture", model: "deepseek-v4-1-flash-1017", created: 1 };

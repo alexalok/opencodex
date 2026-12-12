@@ -24,6 +24,7 @@ import { withUpstreamHttpVersion } from "../../lib/upstream-http-version";
 import { providerTlsFetch } from "../../lib/provider-tls-profile";
 import { inheritPassiveKeyProof, markPassiveKeyTransparent } from "../../lib/passive-key-fetch-proof";
 import type { CodexWsQuotaObserver } from "./codex-ws-metadata";
+import { dispatchPinnedInference, needsDirectInferencePin, pinInferenceRequest } from "../../lib/pinned-inference-request";
 import { configuredOutboundFetch } from "../../lib/proxy-env";
 import { hasUpstreamRewriters, isLoopbackUrl, rewriteUpstream } from "../../plugins/upstream-hooks";
 import {
@@ -57,6 +58,9 @@ const pacingWebsocketDowngradeWarned = new Set<string>();
  * `dispatchOverride` performs, and an unknown symbol on a `RequestInit` is inert at the wire.
  */
 const EGRESS_DECIDED = Symbol.for("opencodex.provider-egress.decided");
+const PIN_POLICY = Symbol("inference destination policy");
+type PinPolicy = { target: string; providerName: string; allowPrivateNetwork?: boolean };
+const LOOPBACK_REWRITE = Symbol("verified loopback rewrite URL");
 const UPSTREAM_REWRITTEN = Symbol.for("opencodex.plugins.upstream-rewritten");
 // Survives queued credential rebuilds and executor replacement without importing budget owners.
 const PHYSICAL_DISPATCH = Symbol.for("opencodex.physical-dispatch");
@@ -78,7 +82,13 @@ export function physicalSendObserverInit(observer: AccountAutoPauseObserver | un
     onFinalSend?.(destination === target, headers);
   } } : {};
 }
-export function physicalSendGuardInit(guard: (destination: string, headers: Headers) => void): Record<symbol, unknown> {
+export function pinnedKeyGuard(isCurrent: () => boolean): Record<symbol, unknown> {
+  return physicalSendGuardInit((_, _headers, afterDns) => {
+    if (afterDns && !isCurrent()) throw new Error("Provider key changed during DNS resolution");
+  });
+}
+
+export function physicalSendGuardInit(guard: (destination: string, headers: Headers, afterDns: boolean) => void): Record<symbol, unknown> {
   return { [PHYSICAL_SEND_GUARD]: guard };
 }
 // One WS attempt and its HTTP fallback are one logical physical-send receipt.
@@ -197,6 +207,7 @@ export function sendWithConnectionPolicy(
   rawInput: Parameters<typeof globalThis.fetch>[0],
   init?: RequestInit,
   egress?: ProviderEgressBinding,
+  pinDirect = false,
 ): Promise<Response> {
   let input = rawInput;
   let headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
@@ -206,7 +217,8 @@ export function sendWithConnectionPolicy(
   // A rewrite onto this machine's loopback dials directly: a proxy chosen for the provider
   // (per-provider or HTTP_PROXY) cannot reach a local sidecar. The WebSocket dial does the same.
   const rewriteDone = (init as Record<symbol, unknown> | undefined)?.[UPSTREAM_REWRITTEN] === true;
-  let redirectedToLoopback = false;
+  let redirectedToLoopback = rewriteDone && (init as Record<symbol, unknown>)[LOOPBACK_REWRITE]
+    === (input instanceof Request ? input.url : String(input));
   if (!rewriteDone) {
     const original = input instanceof Request ? input.url : String(input);
     const target = rewriteUpstream(original, headers, "http");
@@ -240,6 +252,10 @@ export function sendWithConnectionPolicy(
   // retry and HTTP fallback re-enters here with the caller's original string, so each send derives
   // its own coded bytes; `headers` is already this send's private copy.
   const target = input instanceof Request ? input.url : String(input);
+  const inherited = (init as Record<symbol, PinPolicy> | undefined)?.[PIN_POLICY];
+  const policy = inherited?.target === target ? inherited : egress && {
+    target, providerName: egress.providerName, allowPrivateNetwork: egress.provider.allowPrivateNetwork,
+  };
   const classicalTlsHosts = process.env.OCX_TLS_CLASSICAL_GROUPS_HOSTS;
   const classicalTls = classicalTlsHosts && wantsFreshConnection(input, classicalTlsHosts)
     && new URL(target).protocol === "https:";
@@ -273,18 +289,27 @@ export function sendWithConnectionPolicy(
     ...(classicalTls ? { tls: { ...(init as BunFetchRequestInit | undefined)?.tls, ecdhCurve: "X25519:P-256:P-384" } } : {}),
     ...egressInit,
     ...(decide || redirectedToLoopback ? { [EGRESS_DECIDED]: true } : {}),
-    ...{ [UPSTREAM_REWRITTEN]: true },
+    ...{ [PIN_POLICY]: policy, [UPSTREAM_REWRITTEN]: true, [LOOPBACK_REWRITE]: redirectedToLoopback ? target : undefined },
   };
-  assertSendAdmission();
-  (init as Record<symbol, ((destination: string, headers: Headers) => void) | undefined> | undefined)?.[PHYSICAL_SEND_GUARD]?.(target, headers);
-  // Final headers, after plugin rewrites: an upstream can only echo what it received here, so the
-  // request log refuses any diagnostic that repeats one of these values (see request-log-terminal-status).
-  outboundCredentials().remember(headers);
-  const signal = sendInit.signal ?? (input instanceof Request ? input.signal : undefined);
-  if (signal?.aborted) return Promise.reject(signal.reason);
-  (init as Record<symbol, ((body: BodyInit | null | undefined) => void) | undefined> | undefined)?.[PHYSICAL_DISPATCH]?.(body);
-  (init as Record<symbol, ((destination: string, headers: Headers) => void) | undefined> | undefined)?.[PHYSICAL_SEND_OBSERVER]?.(target, headers);
-  return physicalFetch(input, sendInit);
+  const send = (destination: typeof input, transportInit: RequestInit, afterDns = false, fallback = false) => {
+    assertSendAdmission();
+    (init as Record<symbol, ((destination: string, headers: Headers, afterDns: boolean) => void) | undefined> | undefined)?.[PHYSICAL_SEND_GUARD]?.(target, headers, afterDns);
+    // Final headers, after plugin rewrites: an upstream can only echo what it received here, so the
+    // request log refuses any diagnostic that repeats one of these values (see request-log-terminal-status).
+    outboundCredentials().remember(headers);
+    const signal = sendInit.signal ?? (input instanceof Request ? input.signal : undefined);
+    if (signal?.aborted) return Promise.reject(signal.reason);
+    if (!fallback) {
+      (init as Record<symbol, ((body: BodyInit | null | undefined) => void) | undefined> | undefined)?.[PHYSICAL_DISPATCH]?.(body);
+      (init as Record<symbol, ((destination: string, headers: Headers) => void) | undefined> | undefined)?.[PHYSICAL_SEND_OBSERVER]?.(target, headers);
+    }
+    return physicalFetch(destination, transportInit);
+  };
+  if (pinDirect && policy && needsDirectInferencePin(new URL(target), sendInit, policy.providerName)) {
+    return pinInferenceRequest(input, sendInit, policy.providerName, policy, redirectedToLoopback)
+      .then(pinned => dispatchPinnedInference(pinned, send));
+  }
+  return send(input, sendInit);
 }
 
 interface CodexWsExecutor { provider: OcxProviderConfig; http: typeof globalThis.fetch }
@@ -414,7 +439,7 @@ export function providerFetch(
   // that decided for itself has already marked the init and this pass defers to that decision.
   const dispatch = markEgressTransparentExecutor(Object.assign(
     (input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) =>
-      sendWithConnectionPolicy(transport, input, init, egressBinding),
+      sendWithConnectionPolicy(transport, input, init, egressBinding, transport === configuredFetch),
     { preconnect },
   ) as typeof globalThis.fetch);
   inheritPassiveKeyProof(dispatch, transport);

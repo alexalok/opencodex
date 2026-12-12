@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +17,8 @@ import { removeCompactionFixture } from "../helpers/compaction-routing-fixtures"
 import { registerUpstreamRewriter } from "../../src/plugins/upstream-hooks";
 import { wasAccountAutoPaused } from "../../src/oauth/account-auto-pause";
 
+useFixtureInferenceDns(["api.openai.com"]);
+
 const NAME = "openai-apikey";
 const KEYS = ["fixture-key-alpha", "fixture-key-beta", "fixture-key-gamma"];
 const realFetch = globalThis.fetch;
@@ -31,7 +34,7 @@ beforeEach(() => {
   seen = [];
   clearKeyCooldowns(); forgetApiKeyRotationCursor(); resetProviderRequestPacingForTest();
   globalThis.fetch = (async (input, init) => {
-    seen.push({ key: new Headers(init?.headers).get("authorization"), url: String(input), body: JSON.parse(String(init?.body)), headers: new Headers(init?.headers) });
+    seen.push({ key: new Headers(init?.headers).get("authorization"), url: capturedInferenceUrl(input, init).href, body: JSON.parse(String(init?.body)), headers: new Headers(init?.headers) });
     return Response.json({ output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "fixture reply" }] }] });
   }) as typeof fetch;
 });
@@ -241,7 +244,7 @@ test("compact 401 after queued reselection cools the physical key B without repl
 test("direct compact distributed 429 cools each physical key without same-request replay", async () => {
   const config = fixture();
   globalThis.fetch = (async (input, init) => {
-    seen.push({ key: new Headers(init?.headers).get("authorization"), url: String(input), body: JSON.parse(String(init?.body)), headers: new Headers(init?.headers) });
+    seen.push({ key: new Headers(init?.headers).get("authorization"), url: capturedInferenceUrl(input, init).href, body: JSON.parse(String(init?.body)), headers: new Headers(init?.headers) });
     return Response.json({ error: { message: "fixture capacity" } }, { status: 429, headers: { "retry-after": "60" } });
   }) as typeof fetch;
   const began = Date.now();
@@ -272,7 +275,7 @@ for (const statusCode of [401, 429]) test(`compact static Authorization ${status
   config.providers[NAME]!.supportsNativeCompactEndpoint = true;
   config.providers[NAME]!.headers = { Authorization: "Bearer fixture-override" };
   globalThis.fetch = (async (input, init) => {
-    seen.push({ key: new Headers(init?.headers).get("authorization"), url: String(input), body: JSON.parse(String(init?.body)), headers: new Headers(init?.headers) });
+    seen.push({ key: new Headers(init?.headers).get("authorization"), url: capturedInferenceUrl(input, init).href, body: JSON.parse(String(init?.body)), headers: new Headers(init?.headers) });
     return Response.json({ error: { message: "fixture refusal" } }, { status: statusCode });
   }) as typeof fetch;
   for (let request = 0; request < 4; request++) {

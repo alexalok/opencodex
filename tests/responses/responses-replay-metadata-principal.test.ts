@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,6 +19,8 @@ import { resolveContextPrincipal, resolveResponsesApiAuth } from "../../src/serv
 import type { OcxConfig, OcxProviderConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["first.example.test"]);
 
 const previousHome = process.env.OPENCODEX_HOME;
 const originalFetch = globalThis.fetch;
@@ -126,7 +129,7 @@ test("HTTP handler keeps recovery memoization for the admitted principal only", 
   } as OcxConfig;
   const sent: boolean[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    expect(String(input)).toStartWith("https://first.example.test/");
+    expect(capturedInferenceUrl(input, init).href).toStartWith("https://first.example.test/");
     const hasBlob = String(init?.body).includes(BLOB);
     sent.push(hasBlob);
     if (hasBlob) return Response.json({ error: { message: "The encrypted content could not be verified.",

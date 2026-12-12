@@ -1,3 +1,5 @@
+import { formatCommand, manualSourceCommand } from "./command-display";
+import { forkRelease, forkReleaseUrl } from "../lib/package-version";
 import { guardedRun, guardedSpawnSync, materializeMutationData } from "./mutation-guard.mjs";
 import type { ChildProcess } from "node:child_process";
 import { probeSpawn, probeSpawnSync } from "./mutation-guard.mjs";
@@ -123,6 +125,7 @@ export interface StartUpdateJobDeps {
 }
 
 const defaultCheckDeps: UpdateCheckDeps = {
+  forkRelease,
   currentVersion,
   detectInstall,
   detectInstallOwnership,
@@ -206,14 +209,6 @@ function packageLauncherPath(): string {
   const live = fromMeta.replace(/[\\/]@bitkyc08[\\/]\.opencodex-[^\\/]+/i, `${sep}@bitkyc08${sep}opencodex`);
   if (live !== fromMeta && existsSync(live)) return live;
   return fromMeta;
-}
-
-function formatCommand(bin: string, args: string[]): string {
-  return `${bin} ${args.join(" ")}`;
-}
-
-function manualSourceCommand(): string {
-  return "git pull && bun install && bun run build:gui";
 }
 
 export function normalizeUpdateChannel(raw: string | null | undefined, current = currentVersion()): Channel {
@@ -463,6 +458,11 @@ export function checkForUpdate(
   const ownership = deps.detectInstallOwnership?.();
   const installer = ownership?.installer ?? deps.detectInstall();
   const channel = requestedChannel ?? normalizeUpdateChannel(null, current);
+  if (deps.forkRelease) {
+    return { currentVersion: current, latestVersion: null, channel, installer, updateAvailable: false,
+      canUpdate: false, command: "", releaseNotesUrl: forkReleaseUrl,
+      reason: installer === "source" && !deps.managedReleaseDirectory?.() ? "source_checkout" : "externally_managed" };
+  }
   const managedRelease = installer === "source" && deps.managedReleaseDirectory?.() === true;
   const latest = (installer === "source" && !managedRelease) || installer === "standalone" ? null : deps.latestVersion(channel);
   const updateAvailable = !!latest && isNewer(latest, current, channel);

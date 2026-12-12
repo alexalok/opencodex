@@ -1,3 +1,4 @@
+import { anthropicModelQuotaFor } from "../oauth/anthropic-model-quota";
 /**
  * Anthropic OAuth on the managed native Messages lane (PF-10, behind
  * `protocols.rollout.managedMessagesNativeOAuth`).
@@ -188,7 +189,7 @@ export async function resolveNativeOAuthBindingForInstance(
  * Whether a binding may still be sent: a live pooled session affinity or the same committed
  * selection, plus the same usable credential generation. Checked before every physical send.
  */
-export function nativeOAuthBindingIsCurrent(binding: NativeOAuthBinding): boolean {
+export function nativeOAuthBindingIsCurrent(binding: NativeOAuthBinding, claimedFamily?: number): boolean {
   const { instance } = binding;
   const routing = anthropicRoutingFor(instance);
   try {
@@ -209,7 +210,9 @@ export function nativeOAuthBindingIsCurrent(binding: NativeOAuthBinding): boolea
   return selectionCurrent
     && !!row && !row.paused && !row.needsReauth && row.credential.expires > Date.now()
     && !routing.getAnthropicAccountHealthSnapshot(binding.snapshot.accountId)
-    && routeCandidates(routing.getEligibleAnthropicAccounts(Date.now(), binding.model), binding.routeDecision).includes(binding.snapshot.accountId)
+    // A pending single-flight request owns the family reservation until its response arrives.
+    && (claimedFamily === undefined || claimedFamily === anthropicModelQuotaFor(instance).anthropicFamilyQuotaGeneration(binding.snapshot.accountId))
+    && routeCandidates(routing.getEligibleAnthropicAccounts(Date.now(), claimedFamily === undefined ? binding.model : undefined), binding.routeDecision).includes(binding.snapshot.accountId)
     && row.credential.access === binding.snapshot.accessToken
     && credentialGeneration(row.credential) === binding.snapshot.generation
     && row.credential.accountId === binding.providerAccountUuid;

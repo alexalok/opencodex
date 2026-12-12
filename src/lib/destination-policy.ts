@@ -489,10 +489,10 @@ export async function resolvePublicAddresses(
   let addresses: { address: string; family: number }[];
   try {
     addresses = await lookup(hostname, { all: true, verbatim: true });
-  } catch {
+  } catch (cause) {
     // If DNS fails, we can't verify — fail-closed (unlike provider config-time validation,
     // this is a runtime fetch to an untrusted URL, so be conservative).
-    throw new DestinationDnsResolutionError(`${context} hostname ${hostname} could not be resolved`);
+    throw new DestinationDnsResolutionError(`${context} hostname ${hostname} could not be resolved`, { cause });
   }
   if (addresses.length === 0) {
     throw new DestinationDnsResolutionError(`${context} hostname ${hostname} could not be resolved`);

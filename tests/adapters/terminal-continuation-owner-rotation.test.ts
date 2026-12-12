@@ -21,6 +21,9 @@ import type {
 } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns();
 
 interface BuildObservation {
   key: string;
@@ -81,7 +84,7 @@ mock.module("../../src/server/adapter-resolve", () => ({
   ...actualResolver,
   resolveAdapter(provider: OcxProviderConfig, cacheRetention?: "none" | "short" | "long") {
     // Match on the destination: the "anthropic" provider is wire-pinned to the anthropic adapter.
-    if (provider.baseUrl !== "https://owned-terminal.test/v1") {
+    if (provider.baseUrl !== "https://owned-terminal.example/v1") {
       return actualResolveAdapter(provider, cacheRetention);
     }
     const key = provider.apiKey ?? "";
@@ -97,7 +100,7 @@ mock.module("../../src/server/adapter-resolve", () => ({
           ...(parsed._stripReasoningEncryptedContent ? { stripReasoning: true as const } : {}),
         });
         return {
-          url: "https://owned-terminal.test/v1/messages",
+          url: "https://owned-terminal.example/v1/messages",
           method: "POST",
           headers: { authorization: `Bearer ${key}` },
           body: "{}",
@@ -157,7 +160,7 @@ describe("terminal continuation provider-owner rotation", () => {
       providers: {
         owned: {
           adapter: "test-terminal-owned",
-          baseUrl: "https://owned-terminal.test/v1",
+          baseUrl: "https://owned-terminal.example/v1",
           authMode: "key",
           apiKey: keyA,
           apiKeyPool: [
@@ -286,7 +289,7 @@ describe("terminal continuation provider-owner rotation", () => {
       providers: {
         anthropic: {
           adapter: "test-terminal-owned",
-          baseUrl: "https://owned-terminal.test/v1",
+          baseUrl: "https://owned-terminal.example/v1",
           authMode: "oauth",
           models: ["model"],
         },

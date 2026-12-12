@@ -4,6 +4,7 @@
  * the parser produces, never as "[tool output for unknown call]". The summarizer of a routed
  * compaction read the mislabelled handover as an orphaned tool result and lost the active task.
  */
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { handleResponses } from "../../src/server/responses";
 import { repairOrphanedInputItems, repairUnidentifiedToolOutputItems } from "../../src/adapters/openai-responses/tool-output-recovery";
@@ -11,6 +12,8 @@ import { externalTaskInputResponsesContent } from "../../src/responses/task-inpu
 import { parseRequest } from "../../src/responses/parser";
 import { compactionRequest, completedPayload, drainCompactionResponseState, installCompactionRoutingAclFixture, jsonResponse, keyProviderConfig } from "../helpers/compaction-routing-fixtures";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns();
 
 const DELEGATION = "<codex_delegation>Human-authorized task B</codex_delegation>";
 const seed = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({

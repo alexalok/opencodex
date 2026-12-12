@@ -98,9 +98,14 @@ export async function handleLinkManagementRequest(
   const target = linkManagementTarget(url);
   if (!target) return notFound();
   if (target.pathname === "/api/usage") {
+    if (admittedKeyId && parseUsageSource(target.searchParams).kind === "legacy") {
+      target.searchParams.set("client", "all");
+      target.searchParams.set("device", "key");
+      target.searchParams.set("apiKeyId", admittedKeyId);
+    }
     const source = parseUsageSource(target.searchParams);
-    if (source.kind !== "legacy" && (source.kind !== "filtered" || !admittedKeyId
-      || source.filter.device.kind !== "key" || source.filter.device.id !== admittedKeyId)) {
+    if (source.kind !== "filtered" || !admittedKeyId
+      || source.filter.device.kind !== "key" || source.filter.device.id !== admittedKeyId) {
       return refused(403, "link_usage_scope_refused");
     }
   }

@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, test } from "bun:test";
 import { decodeReasoningEnvelope } from "../../src/responses/reasoning-envelope";
 import { parseRequest } from "../../src/responses/parser";
@@ -6,6 +7,8 @@ import { applyFinalRouteRequestNormalization } from "../../src/server/responses/
 import { handleResponses } from "../../src/server/responses/core";
 import type { OcxConfig, OcxProviderConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns(["reasoner.test"]);
 
 // Provider policy hideRawReasoning: a routed provider's chain of thought stops reaching the
 // client on the raw content channel, while provider-authored summaries keep streaming. Hidden
