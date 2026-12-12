@@ -14,6 +14,7 @@ import { catalogEtag } from "../lib/catalog-etag";
 import type { OcxConfig } from "../types";
 import type { RawCatalog } from "../codex/catalog/parsing";
 
+import { effectiveRootAutoReviewModel, finalizeAutoReviewModelOverride } from "../codex/catalog/auto-review";
 import { discoveredNativeOpenAiModels } from "../codex/catalog/native-models";
 import { applyFullModelPickerOrder, buildCatalogEntriesFromObservedState } from "../codex/catalog/build-entries";
 import { applyNativeVisibility, desktopAllowlistSuppressedNativeSlugs, nativeContextLimits,
@@ -28,10 +29,14 @@ import { discoveredNativeModelsGeneration } from "../codex/catalog/discovered-na
 /** In-memory cache identity: only public projection policy, never credentials or full model rows. */
 export function catalogProjectionKey(config: OcxConfig): string {
   if (config.runtimeRole !== "hub") return "persisted";
+  const providerReviewers = Object.entries(config.providers ?? {})
+    .filter(([, provider]) => provider.autoReviewModel !== undefined || provider.autoReviewModelOverrides !== undefined)
+    .map(([name, provider]) => [name, provider.autoReviewModel, provider.autoReviewModelOverrides, provider.modelAliases]);
   return JSON.stringify(["hub", discoveredNativeModelsGeneration(), nativeContextLimits(config),
     config.disabledModels, config.omitDisabledNativeModels, [...desktopAllowlistSuppressedNativeSlugs(config)], shouldIncludeNativeOpenAi(config),
     shouldIncludeAccountBoundNativeOpenAi(config), visibleCodexAccountSelectors(config), config.subagentModels,
-    config.modelPickerOrder, websocketsEnabled(config), resolveMultiAgentMode(config), config.keepNativeChatGptOnV1]);
+    config.modelPickerOrder, websocketsEnabled(config), resolveMultiAgentMode(config), config.keepNativeChatGptOnV1,
+    effectiveRootAutoReviewModel(config), providerReviewers]);
 }
 
 export { catalogEtag };
@@ -105,7 +110,12 @@ export function projectHubDiscoveries(catalog: RawCatalog | null, config: OcxCon
     && slugs.includes(trustedAccountBoundNativeCatalogSlug(entry) ?? entry.slug));
   applyNativeVisibility(entries, new Set(config.disabledModels ?? []), selectors.length > 0);
   applyFullModelPickerOrder(entries, config.modelPickerOrder ?? []);
-  return { ...catalog, models: [...existing, ...omitDisabledNativeCatalogEntries(entries, config)] };
+  const additions = omitDisabledNativeCatalogEntries(entries, config);
+  if (!additions.length) return catalog;
+  // The finalizer stamps rows in place and resolves targets across the whole catalog.
+  // Existing rows participate in lookup, but only additions receive publishable changes.
+  finalizeAutoReviewModelOverride([...existing.map(row => ({ ...row })), ...additions], existing, config);
+  return { ...catalog, models: [...existing, ...additions] };
 }
 
 /**
