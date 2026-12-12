@@ -24,7 +24,7 @@ Las configuraciones del cliente exportadas o aplicadas a través de ese panel de
 - El `allowedModels` de un cliente configurado debe incluir tanto el ejecutor como cualquier modelo de Asesor facturado por separado utilizado por el Anthropic Messages nativo administrado. Se aceptan los ID de modelo desnudo y los `provider/model` nombres configurados del concentrador. Un destino de Asesor no permitido o sin nombre devuelve HTTP 403 antes del envío del proveedor; las claves solo de proveedor y sin restricciones conservan su alcance existente.
 - GitHub Copilot Auto vuelve a comprobar el modelo concreto seleccionado durante la negociación y la renovación. Un modelo fuera del alcance permitido del cliente finaliza la solicitud con `model_not_allowed_for_key` (HTTP 403 antes de la transmisión, o un error de terminal en un flujo ya iniciado). La rotación de credenciales o un objetivo alternativo no pueden anular ese rechazo.
 - Un token de administración sin sesión permite las tareas administrativas ordinarias, pero no crear una sesión de navegador ni autorizar acciones que requieren consentimiento, como dar una estrella al repositorio. Esas acciones exigen una `gui-session` emitida por el servidor, un origen de navegador coincidente y un token CSRF.
-- En el hub, ejecuta `ocx gui pair --origin <dashboard-origin>` para el origen HTTPS exacto del dashboard. Introduce el código de un solo uso en ese navegador. Para ver el valor completo de una clave guardada, necesitas una sesión vigente de este navegador emparejada por el operador.
+- En el hub, ejecuta `ocx gui pair --origin <dashboard-origin>` para el origen HTTPS exacto del dashboard. Introduce el código de un solo uso en ese navegador. Puedes eliminar las entradas existentes de `remoteGui.allowedTailscaleUsers`. Para ver el valor completo de una clave guardada, necesitas una sesión vigente de este navegador emparejada por el operador.
 
 <a id="roles-and-direct-data-flow"></a>
 
@@ -153,7 +153,7 @@ Escuchar en `127.0.0.1` hace que el kernel rechace conexiones remotas, pero no i
 :::
 
 :::caution[Comprueba primero la configuración del hub]
-Una configuración nueva no incluye `hub`. Comprueba primero `ocx config get hub`. Inicializa el objeto solo si falta y modifica sus campos por separado si ya existe. `ocx config set hub '{}'` sustituye el objeto completo.
+Una configuración nueva no incluye `hub`. Comprueba primero `ocx config get hub`. Inicializa el objeto solo si el comando devuelve `config path not found`. Si ya existe, modifica cada campo `hub.<field>` por separado para conservar el resto. `ocx config set hub '{}'` sustituye el objeto completo.
 :::
 
 ```bash
@@ -161,8 +161,9 @@ ocx config set runtimeRole hub
 ocx config set hostname 100.64.0.10
 ocx config set corsAllowOrigins '["http://localhost:10100"]'
 
-# Una configuración nueva no incluye hub. Comprueba primero ocx config get hub. Inicializa el objeto solo si falta y modifica sus campos por separado si ya existe.
-# Si falta el objeto padre, el resultado es: config parent path not found: hub
+# A fresh standalone config has no `hub` object, and `ocx config set` does not
+# create a missing parent: a nested set fails with `config parent path not found: hub`. Setting
+# `runtimeRole` does not create it either. Create the object first, then set its fields.
 ocx config set hub '{}'
 ocx config set hub.managementPublicOrigin '"https://hub-name.tailnet-name.ts.net"'
 ocx config set hub.dataPublicOrigin '"https://hub-name.tailnet-name.ts.net:8443"'
@@ -281,7 +282,7 @@ Configura `hub.managementPublicOrigin` con el origen HTTPS exacto que muestra Se
 # Negative: the loopback-only port must not be reachable through the node's tailnet address.
 curl --fail --connect-timeout 3 http://100.64.0.10:10101/ && echo "unexpected exposure"
 
-# Comprueba el transporte HTTPS y verifica el acceso al dashboard en el navegador emparejado.
+# Check HTTPS transport. Verify dashboard access in the paired browser.
 curl --fail --silent --show-error https://hub-name.tailnet-name.ts.net/ >/dev/null
 ```
 

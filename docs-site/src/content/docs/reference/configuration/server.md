@@ -541,7 +541,7 @@ and the remove confirmation. The desktop tray surfaces keep showing the masked f
 
 Turn it off when you run many accounts on a machine you control and cannot tell them apart from
 masked forms. Read the flag as a disclosure decision rather than a display preference: management
-is not always loopback, so on a hub configured with `remoteGui` an unmasked address reaches every
+can be remote, so on a hub with remote dashboard access an unmasked address reaches every
 management principal that can reach the hub, not only someone sitting at the machine. The flag
 moves only the email field — tokens, refresh tokens, and account identifiers stay redacted either
 way.
