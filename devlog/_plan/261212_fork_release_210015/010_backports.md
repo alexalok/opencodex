@@ -105,3 +105,7 @@ by Aleksei Chistiakov (`a54fb7a6c8`, `aceb677a94`, `95bf1fd79b`,
 and the documentation corrections in `29907a0de5`).
 Remote dashboard operators issue an origin-bound pairing code for privileged
 actions. Ordinary admin sign-in and remembered-device access remain available.
+
+2.100.39 carries per-turn Responses WebSocket admission from the same dev PR
+by Aleksei Chistiakov (`28314bd17d`, fixtures in `29907a0de5`). Each turn checks current
+credentials and listener policy before dispatch, including rotation overlap.
