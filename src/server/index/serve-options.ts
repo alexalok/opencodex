@@ -102,7 +102,6 @@ import {
   isAllowedRequestOrigin,
   isAllowedManagementOrigin,
   isApiAuthRequired,
-  isLoopbackHostname,
   markDashboardProxyPeer,
   markTrustedHubManagementRequest,
   jsonResponse,
@@ -409,6 +408,11 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         const proof = challenge ? createLocalAttestationProof(localAttestationSecret, challenge, process.pid, fencedPort) : null;
         if (proof) headers.set(LOCAL_ATTESTATION_PROOF_HEADER, proof);
         return new Response(response.body, { status: 503, headers });
+      }
+
+      if (url.pathname === "/v1/hub-quota") {
+        const { handleHubQuota } = await import("../hub-quota");
+        return withCors(await handleHubQuota(req, config, undefined, policy), req, policy);
       }
 
       if (req.method === "OPTIONS") {
@@ -777,7 +781,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
           return withCors(formatErrorResponse(403, "origin_rejected", "cross-origin data-plane request blocked"), req, policy);
         }
         const { serializePersistedCatalog, persistedCodexVersion, MAX_REMOTE_CATALOG_BYTES } = await import("../catalog-download");
-        const serialized = await serializePersistedCatalog();
+        const serialized = await serializePersistedCatalog(config);
         if (serialized.body === null) {
           // Built directly rather than through formatErrorResponse: that helper derives
           // `code` from the status and message via classifyError, and these two need stable,

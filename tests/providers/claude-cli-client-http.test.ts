@@ -484,3 +484,31 @@ test("image requests retain Responses history and Chat tool results through CLI 
     releaseSpend();
   }
 }, 20000);
+
+
+test("synthetic CLI drains large replay frames before exiting with a slow reader", async () => {
+  const text = "x".repeat(300_000);
+  const child = spawn(process.execPath, [join(import.meta.dir, "../fixtures/claude-efficiency-cli.ts"), "[]", "", "image-replay"], { stdio: ["pipe", "pipe", "pipe"] });
+  const closed = new Promise<number | null>((resolve, reject) => {
+    child.once("error", reject);
+    child.once("close", resolve);
+  });
+  try {
+    child.stdin.end(JSON.stringify({ message: { content: [{ type: "text", text }] } }));
+    const chunks: Buffer[] = [];
+    child.stdout.on("data", chunk => {
+      chunks.push(Buffer.from(chunk));
+      if (chunks.length === 1) {
+        child.stdout.pause();
+        setTimeout(() => child.stdout.resume(), 200);
+      }
+    });
+    expect(await closed).toBe(0);
+    const frames = Buffer.concat(chunks).toString().trim().split("\n").map(line => JSON.parse(line));
+    expect(frames).toHaveLength(3);
+    expect(JSON.parse(frames[1].event.delta.text)).toEqual([{ type: "text", text }]);
+    expect(frames[2].subtype).toBe("success");
+  } finally {
+    if (child.exitCode === null) child.kill();
+  }
+});

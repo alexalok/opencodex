@@ -1,0 +1,36 @@
+# Fork release on upstream v2.100.15
+
+Upstream tag `v2.100.15` resolves to `110235d470cfa7e946154d7214006090ba67a77f`.
+GitHub published it December 5 at 08:55:52 MSK, after npm published
+`@bitkyc08/opencodex@2.100.15` at 08:54:44.074 MSK. Both passed the
+168-hour cutoff on December 12. This release stays on that tag.
+The previous fork release was v2.100.31 on upstream v2.100.11.
+
+## Existing fork features
+
+Fork dev PR #44 (`6d3466bd676c52d808b904b8ce250643fd5803a0`) integrated the
+exact upstream tag. Its tag-relative diff supplies the original reviewed fork
+features with the conflict resolutions already merged for this base. Source
+changes below are reachable from that merge. Patch numbers count from the
+published tag, independently of upstream's unstamped working-tree manifests.
+
+| Patch | Behavior missing from the upstream tag | Dev PR and original source | Authors |
+| --- | --- | --- | --- |
+| 2.100.16 | Discover native Pool models on a hub without a managed local client | #40, e111ae1f42 | Alex |
+| 2.100.17 | Accept the validated Hub bearer on stored-account search without forwarding it | #3, f9206d4d85 | jack-o-mania |
+| 2.100.18 | Admit management on IPv4 loopback aliases without relaxing data-plane checks | #15, cbc48e31ec | jack-o-mania |
+| 2.100.19 | Configure native approval reviewers and reviewer reasoning | #20, e7fb410a03 | jack-o-mania |
+| 2.100.20 | Read pooled recoveries and expiring reset credits in the quota tray | #24, bec93178f3 | Alex |
+| 2.100.21 | Show recovery details for each account in the tray | #35, 4fb756608a | Alex |
+| 2.100.22 | Retain a matching link service token across stale service environment | #36, 847102055c | jack-o-mania |
+| 2.100.23 | Refresh held key-provider quota after routed traffic | #39, 4a9ef41351 | Alex |
+| 2.100.24 | Grant read-only Hub quotas explicitly, revalidate ownership, deduplicate privately, isolate transport failures | #6, 60a506213c, 1f49c43694, 3955a088ad, 8fb10cc25d, 8f57ad56dd | Aleksei Chistiakov |
+| 2.100.25 | Require explicit benchmark identities when assigning roles | #13, 8dcf180a39 | jack-o-mania |
+| 2.100.26 | Give unknown-budget quota rows stable keys | #38, d34590dff7 | jack-o-mania |
+| 2.100.27 | Preserve telemetry privacy and reconnect state, publish profile credentials exclusively | #25, 5f30569ea2, 717229eba3, 62e3593936, 2ab5985e15, 9d97126ea7, 93d304deb7 | Aleksei Chistiakov |
+
+Fork qualification and publication retain the reviewed GitHub-only, hosted-runner
+workflow and macOS opt-out from #19, #25, #27, #28, #30, #32, and #34. Layout,
+fixtures, and docs come from the same integration as their runtime changes.
+Headless Pool account listing, Fable 5.2 identity, and browser session persistence
+are already supplied by upstream.

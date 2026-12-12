@@ -1,3 +1,4 @@
+import type { OcxSpendConfig } from "./spend-config";
 import type { OcxProviderConfig } from "./provider";
 import type { CodexAccount, CodexAccountLoginConfig } from "./accounts";
 import type { AnthropicAccountPoolConfig, OcxAccountPoolRotationStrategy } from "./anthropic-account-pool";
@@ -346,6 +347,8 @@ export interface OcxApiKeyEntry {
   key: string;
   createdAt: string;
   pendingRotation?: OcxPendingApiKeyRotation;
+  /** Explicit opt-in for the read-only hub quota endpoint. */
+  allowQuotaRead?: boolean;
   /**
    * Resolved provider names this key may reach. Absent or empty means every
    * provider, which is what every existing key has, so adding the field
@@ -773,9 +776,10 @@ export interface OcxConfig extends OcxLinkHomeConfig, CodexAccountLoginConfig {
   codexRoleTiers?: { fast?: string[]; standard?: string[]; frontier?: string[] };
   /**
    * Measured-capability source for Codex role auto-assign. With an Artificial Analysis API key
-   * (a literal, ${ENV} or keychain reference) its indexes inform measured tiers.
+   * (a literal, ${ENV} or keychain reference) its indexes inform measured tiers only for exact
+   * candidate slugs explicitly mapped to benchmark model names or slugs in modelMappings.
    */
-  codexRoleCapability?: { artificialAnalysis?: { apiKey?: string } };
+  codexRoleCapability?: { artificialAnalysis?: { apiKey?: string }; modelMappings?: Record<string, string> };
   /**
    * TTL (ms) for cached sub-agent model availability probes. Default 60_000.
    */
@@ -961,17 +965,17 @@ export interface OcxConfig extends OcxLinkHomeConfig, CodexAccountLoginConfig {
    followConversation?: Record<string, string>;
  };
   /**
-   * Global auto-review (approval reviewer) selector for every catalog row, written by the
-   * Models settings panel. During catalog sync OpenCodex stamps it as
-   * `auto_review_model_override` on rows that carry no provider-scoped stamp, so an enabled block
-   * wins over Codex's own root `auto_review_model`; disabling it restores that fallback.
-   * `autoReviewModel` keeps its precedence on its own provider's rows.
+   * Global approval reviewer settings. An enabled model stamps unowned catalog rows,
+   * taking precedence over Codex's root `auto_review_model`; disabling restores that fallback.
+   * Provider-scoped `autoReviewModel` retains precedence on its own rows.
    */
   autoReviewOverride?: {
     /** When true, the configured model replaces the reviewer on every unowned row. */
     enabled?: boolean;
-    /** Public catalog selector in `provider/model` form; blank or absent clears the override. */
+    /** Native or provider-qualified catalog selector; blank or absent clears the override. */
     model?: string;
+    /** Optional effort for marked approval-review requests only, while enabled. */
+    reasoningEffort?: string;
   };
   /**
    * Optional map of blocked model IDs to their replacement model IDs.
@@ -1923,48 +1927,4 @@ export interface OcxCatalogAutoRefreshConfig {
   intervalMinutes?: number;
 }
 
-/**
- * One scope's token ceiling.
- *
- * An object rather than a bare number because the ledger's scope limit is already a record in
- * `SpendReservationPolicy`, and a config shape that mirrors the runtime one cannot drift from
- * it silently. Absent `maxTokens` is the same as an absent scope: observe only.
- */
-export interface OcxSpendScopeConfig {
-  /**
-   * Tokens the scope may hold at once, counting settled spend, open reservations and
-   * unresolved spend. A reservation is the request's whole input plus its enforceable output
-   * ceiling, so this is compared against a number that assumes every cached prefix misses.
-   *
-   * There is no default. A ceiling is a number only the operator knows -- it depends on the
-   * plan, the account roster and what the install is for -- and the recorded lesson from the
-   * observational phase of #4546 is that guessing one is worse than shipping none.
-   */
-  maxTokens?: number;
-}
-
-/**
- * Durable spend ceilings (#4546).
- *
- * The three scopes intersect: a request is admitted only when its own root workflow, the
- * identity that would serve it, and the pool it would draw from all have room. That is what
- * makes the ceiling hold against a caller that mints a fresh root id per request -- the root
- * is new, the identity and pool are not.
- *
- * Every field is optional and an empty section is the same as no section at all.
- */
-export interface OcxSpendConfig {
-  /** Ceiling for one root workflow -- the user-visible task, including its whole fan-out. */
-  root?: OcxSpendScopeConfig;
-  /** Ceiling for one authenticated identity, across every root it serves. */
-  identity?: OcxSpendScopeConfig;
-  /** Ceiling for one account pool, across every identity in it. */
-  pool?: OcxSpendScopeConfig;
-  /**
-   * Days a dormant scope's accounting is retained. Default 7.
-   *
-   * A scope is dropped only when it is both idle and under its ceiling, so shortening this
-   * cannot hand an exhausted scope a fresh allowance.
-   */
-  retentionDays?: number;
-}
+export type { OcxSpendConfig, OcxSpendScopeConfig } from "./spend-config";

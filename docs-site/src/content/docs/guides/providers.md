@@ -873,6 +873,19 @@ See [Verify a custom remote gateway](/guides/custom-gateway/) for the setup and 
 
 ## Approval reviewer per provider
 
+The selector includes visible native GPT models as well as routed provider models. **Reviewer
+reasoning** optionally sets `autoReviewOverride.reasoningEffort` while the override is enabled.
+**Use requested effort** (the default) leaves Codex's choice unchanged; selecting a level rewrites
+only approval-review requests. The effort works even when the model is blank and Codex's existing
+reviewer selection remains in effect. Disabling the override stops both overrides and retains the
+saved choices. Normal chats, code reviews (`/review`), and other subagents keep their requested
+effort. Destination model limits and configured effort caps still apply.
+
+Recognition uses Codex's explicit `guardian` subagent label or `guardian_review` thread source,
+never the model name or prompt text. For WebSockets it uses each frame's metadata, not the
+connection headers. Missing, malformed, or conflicting markers leave the effort unchanged.
+
+
 Codex asks a second model to review approval requests, and takes that reviewer from
 `auto_review_model_override` on the catalog row of the current turn's model. The root
 `auto_review_model` in `$CODEX_HOME/config.toml` is Codex's fallback. The dashboard's global
@@ -887,6 +900,11 @@ model. CLI output recommends `ocx sync` when a refresh can be retried. If a refr
 setting remains saved and the command exits 1. Resolve the failure before syncing. To give a routed
 provider its own — usually cheaper — reviewer, set the selector on that provider row in
 `~/.opencodex/config.json`:
+
+The model selector includes native GPT and routed provider models. Set **Reviewer reasoning**
+to override effort only for approval-review calls, or leave **Use requested effort** selected
+to preserve Codex’s choice. This works with a blank model selector too. Ordinary chats and
+`/review` calls are unaffected. Model limits and configured effort caps still apply.
 
 ```json
 {

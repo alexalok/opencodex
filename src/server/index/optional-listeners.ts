@@ -87,7 +87,7 @@ export interface OptionalListenerSet<T> {
 /** The Child-ops host and the status rows' catalog monitor, loaded together on a Home with links (050). */
 export type ChildOpsHostLoader = () => Promise<{
   startChildOpsHost: (binding: ChildOpsHostBinding) => () => void;
-  catalogRevision: () => CatalogRevisionMonitor;
+  catalogRevision: (config: OcxConfig) => CatalogRevisionMonitor;
 }>;
 
 /** Dynamic imports only: a Home without links never loads src/link/child-ops-* (INV-LINK-CHILD-OPS-01). */
@@ -157,7 +157,7 @@ export function createOptionalListenerSet<T>(linkDeps: LinkListenerDeps = {},
           supervisorStatus: () => supervisor.status(),
           listenerStatus: () => linkListener.status(),
           activity: (linkId, now) => linkListener.linkActivity(linkId, now),
-          catalogRevision: loaded.catalogRevision,
+          catalogRevision: () => loaded.catalogRevision(activeConfig ?? config),
           peer: linkId => linkListener.peerObservation(linkId),
         });
       })
