@@ -40,10 +40,13 @@ import {
 import { redactSecretString } from "../../lib/redact";
 import { inheritTlsContextProof, isTlsContextTransparentExecutor, markTlsContextTransparentExecutor } from "../../lib/tls-context-proof";
 import { outboundCredentials } from "../../lib/outbound-credential-registry";
+import { replayRefusalResponse } from "../../lib/upstream-retry";
 import { compressUpstreamRequestBody, isCanonicalCodexResponsesUrl } from "./request-compression";
 import { redeemOutboundTurnState, TURN_STATE_BINDING_INIT, turnStateBinding } from "../turn-state-handles";
-import { EXECUTOR_PHYSICAL_SEND_RECEIPT, inheritAdapterSupportExecutor, markPhysicalSendReceiptExecutor, registerAdapterSupportExecutor } from "../../lib/executor-physical-send-receipt";
-import { assertSendAdmission } from "./send-admission";
+import { EXECUTOR_PHYSICAL_SEND_RECEIPT, inheritAdapterSupportExecutor, isPhysicalSendReceiptExecutor, markPhysicalSendReceiptExecutor, registerAdapterSupportExecutor } from "../../lib/executor-physical-send-receipt";
+import { assertSendAdmission, assertTurnReplayAdmission } from "./send-admission";
+import { currentTurnReplayState } from "../../lib/turn-replay-gate";
+import { observeTurnReplayReceipt } from "../../lib/turn-replay-receipt";
 
 export { withUpstreamHttpVersion };
 
@@ -297,6 +300,8 @@ export function sendWithConnectionPolicy(
   };
   const send = (destination: typeof input, transportInit: RequestInit, afterDns = false, fallback = false) => {
     assertSendAdmission();
+    const method = (transportInit.method ?? (destination instanceof Request ? destination.method : "GET")).toUpperCase();
+    if (method !== "GET" && method !== "HEAD") assertTurnReplayAdmission();
     (init as Record<symbol, ((destination: string, headers: Headers, afterDns: boolean) => void) | undefined> | undefined)?.[PHYSICAL_SEND_GUARD]?.(target, headers, afterDns);
     // Final headers, after plugin rewrites: an upstream can only echo what it received here, so the
     // request log refuses any diagnostic that repeats one of these values (see request-log-terminal-status).
@@ -344,6 +349,12 @@ export function codexWsAdmittedCaller(
 }
 
 export interface ProviderFetchOptions {
+  /**
+   * False keeps the turn-replay receipt to its header verdict. The managed native Messages relay
+   * paces upstream reads exactly (its SSE parity goldens count them) and records body vetoes
+   * where it parses them, so it opts out of the pass-through body tap.
+   */
+  turnReplayBodyTap?: boolean;
   /** Shared request-owner admission for another physical send after a proxy delta refusal. */
   captureCodexWsRecovery?: () => PhysicalSendRecovery | undefined;
   /**
@@ -564,18 +575,25 @@ export function providerFetch(
       // A WS frame is a physical send like any other, so it runs the same override: that is where a
       // key-auth send is committed to its attempt row and the send budget is rebound to the
       // credential that left. Without it a key-auth WS turn logged `sendCount: 0`.
-      return options.dispatchOverride ? options.dispatchOverride(input, init, wsSend, reacquirePacing) : wsSend(input, init);
+      // A reselected provider can bypass wsSend and enter the HTTP physical boundary directly.
+      // Share the same one-shot notification with that boundary and the WS/HTTP fallback.
+      return options.dispatchOverride
+        ? options.dispatchOverride(input, { ...init, [PHYSICAL_DISPATCH]: notifyOnce } as RequestInit, wsSend, reacquirePacing)
+        : wsSend(input, init);
     }
     return httpFetch(input, init, reacquirePacing);
   };
   const unpaced = async (input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit,
     reacquirePacing?: (provider: OcxProviderConfig, modelId?: string) => Promise<void>) => {
+    // Captured before the send: the receipt records its veto on the turn that dispatched it.
+    const turnReplay = currentTurnReplayState();
     const observe = options.accountAutoPause?.(providerName, provider,
       new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)));
     const observedInit = observe?.physical
       ? { ...init, ...physicalSendObserverInit(observe, input instanceof Request ? input.url : String(input)) } : init;
     const response = await unobserved(input, observedInit, reacquirePacing);
-    return observe ? observe(response) : response;
+    // The tap goes on the Response the caller receives, after the auto-pause observer.
+    return observeTurnReplayReceipt(observe ? await observe(response) : response, turnReplay, options.turnReplayBodyTap !== false);
   };
   let pacingSlotAcquired = options.pacingSlotAcquired === true;
   const waitForPacing = async (signal?: AbortSignal): Promise<ProviderRequestSlot | undefined> => {
@@ -726,6 +744,7 @@ export async function fetchWithHeaderTimeout(
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const timeout = new AbortController();
+    let ownDeadlineError: DOMException | undefined;
     const deadline: HeaderDeadline = {
       clientSignal: abortSignal,
       pause() { if (timer) clearTimeout(timer); timer = undefined; },
@@ -736,7 +755,10 @@ export async function fetchWithHeaderTimeout(
         // caller's own abort signal. See resolveConnectTimeoutMs in src/stall-timeout.ts.
         if (timeoutMs <= 0) return;
         timer = setTimeout(() => {
-          if (!timeout.signal.aborted) timeout.abort(new DOMException("Timeout elapsed", "TimeoutError"));
+          if (!timeout.signal.aborted) {
+            ownDeadlineError = new DOMException("Timeout elapsed", "TimeoutError");
+            timeout.abort(ownDeadlineError);
+          }
         }, timeoutMs);
       },
     };
@@ -747,6 +769,11 @@ export async function fetchWithHeaderTimeout(
     if (preferIdentityEncoding && !headers.has("accept-encoding")) {
       headers.set("accept-encoding", "identity");
     }
+    // A receipt executor reports the moment the request leaves (an HTTP send or a WebSocket
+    // frame). Until then our own deadline means nothing was sent, so it stays an ordinary timeout,
+    // as in fetchWithAttemptDeadline. Any other executor may already have sent when it fires.
+    const priorReceipt = (init as Record<symbol, (() => void) | undefined>)[EXECUTOR_PHYSICAL_SEND_RECEIPT];
+    let dispatched = !isPhysicalSendReceiptExecutor(pacing.fetchWithPacingSlot ? executor : fetchExecutor);
     const dispatchInit = {
       ...init,
       headers,
@@ -756,10 +783,23 @@ export async function fetchWithHeaderTimeout(
       signal: AbortSignal.any([abortSignal, timeout.signal]),
       [HEADER_DEADLINE]: deadline,
       timeout: 0,
+      ...(dispatched ? {} : { [EXECUTOR_PHYSICAL_SEND_RECEIPT]: () => { priorReceipt?.(); dispatched = true; } }),
     };
-    return pacing.fetchWithPacingSlot
-      ? await pacing.fetchWithPacingSlot(slot, url, dispatchInit)
-      : await sendTrackingRequestSlot(slot, () => fetchExecutor(url, dispatchInit));
+    try {
+      return pacing.fetchWithPacingSlot
+        ? await pacing.fetchWithPacingSlot(slot, url, dispatchInit)
+        : await sendTrackingRequestSlot(slot, () => fetchExecutor(url, dispatchInit));
+    } catch (error) {
+      // Inspect the caller before outer cleanup can abort its controller. A dispatched POST
+      // may already run upstream; our own header deadline must not authorize another send.
+      if (abortSignal.aborted) throw abortSignal.reason;
+      if (init.method?.toUpperCase() === "POST" && dispatched && ownDeadlineError && timeout.signal.aborted
+        && dispatchInit.signal.reason === ownDeadlineError
+        && (error === ownDeadlineError || (error instanceof Error && error.cause === ownDeadlineError))) {
+        return replayRefusalResponse();
+      }
+      throw error;
+    }
   } finally {
     if (timer) clearTimeout(timer);
     if (!slot?.bodyTracked) slot?.release();

@@ -71,10 +71,28 @@ export interface ClaudeInterceptHandle<T = undefined> extends ClaudeInterceptSta
 let activeState: ClaudeInterceptState | null = null;
 let activePicker: PickerRuntime | null = null;
 let activeController: DesktopPickerController | null = null;
+let activeRemoteProxyPort: number | null = null;
+let activeRemoteProxyStart: (() => Promise<number>) | null = null;
 
 /** Live intercept endpoints, or `null` when the pair is not running in this process. */
 export function getClaudeInterceptState(): ClaudeInterceptState | null {
   return activeState;
+}
+
+/** The restricted CONNECT listener used only by reverse SSH tunnels, when one is bound. */
+export function getClaudeRemoteProxyPort(): number | null {
+  return activeRemoteProxyPort;
+}
+
+/** Lazily bind the restricted remote listener; null means no live intercept owns or could bind one. */
+export async function ensureClaudeRemoteProxy(): Promise<number | null> {
+  if (!activeRemoteProxyStart) return null;
+  try {
+    return await activeRemoteProxyStart();
+  } catch {
+    // The owning intercept stopped mid-bind or the bind failed; callers degrade to "unavailable".
+    return null;
+  }
 }
 
 /** The running picker runtime, or `null` when picker mode is not wired in this process. */
@@ -206,6 +224,34 @@ export async function startClaudeIntercept<T>(options: StartClaudeInterceptOptio
     await listener.stop(true);
     throw new ClaudeInterceptProxyBindError(error, claudeInterceptProxyPort(options.config, options.publicPort));
   }
+  let remoteListener: Server<T> | undefined;
+  let remoteProxy = null as ConnectProxyHandle | null;
+  let remoteProxyInflight = null as Promise<ConnectProxyHandle> | null;
+  let stopped = false;
+  const startRemoteProxy = async (): Promise<number> => {
+    if (stopped) throw new Error("Claude intercept stopped");
+    if (remoteProxy) return remoteProxy.port;
+    remoteListener ??= startClaudeInterceptListener<T>({
+      ...listenerOptions,
+      remoteForward: true,
+      dispatch: req => options.dispatch(req, listener),
+    });
+    remoteProxyInflight ??= startProxy(0, {
+      interceptPort: remoteListener.port!,
+      interceptHosts: ["api.anthropic.com"],
+      authToken: () => readClaudeInterceptProxyToken(configDir),
+      allowedTargets: ["api.anthropic.com:443"],
+    }).then(async bound => {
+      if (stopped) {
+        await bound.close();
+        throw new Error("Claude intercept stopped");
+      }
+      remoteProxy = bound;
+      if (activeRemoteProxyStart === startRemoteProxy) activeRemoteProxyPort = bound.port;
+      return bound;
+    }).finally(() => { remoteProxyInflight = null; });
+    return (await remoteProxyInflight).port;
+  };
   // Publish only a successfully bound endpoint, using the handle's actual port. A failed
   // fixed-port bind leaves settings untouched; an ephemeral test binder never publishes :0
   // or a probed port another process can steal. Only stale, owned env blocks are rewritten.
@@ -222,7 +268,6 @@ export async function startClaudeIntercept<T>(options: StartClaudeInterceptOptio
   let pickerProxy = null as ConnectProxyHandle | null;
   let controller = null as DesktopPickerController | null;
   let pickerProxyLive = false;
-  let stopped = false;
   let pickerReason: ClaudeInterceptState["pickerReason"] = null;
   let pickerFailurePort: number | undefined;
   try {
@@ -379,31 +424,8 @@ export async function startClaudeIntercept<T>(options: StartClaudeInterceptOptio
     await listener.stop(true);
     throw error;
   }
-  let remoteListener: Server<T> | undefined;
-  let remoteProxy: Promise<ConnectProxyHandle> | undefined;
   const state: ClaudeInterceptState = {
-    async ensureRemoteProxy() {
-      if (stopped) throw new Error("Claude intercept stopped");
-      // Keep SSH origin separate through TLS termination. Use the owning intercept
-      // server for ingress policy and the rewritten request for peer provenance.
-      remoteListener ??= startClaudeInterceptListener<T>({
-        ...listenerOptions,
-        remoteForward: true,
-        dispatch: req => options.dispatch(req, listener),
-      });
-      remoteProxy ??= startProxy(0, {
-        interceptPort: remoteListener.port!,
-        authToken: () => readClaudeInterceptProxyToken(configDir),
-        allowedTargets: ["api.anthropic.com:443"],
-        interceptHosts: ["api.anthropic.com"],
-      }).catch(error => {
-        remoteProxy = undefined;
-        throw error;
-      });
-      const bound = await remoteProxy;
-      if (stopped) throw new Error("Claude intercept stopped");
-      return bound.port;
-    },
+    ensureRemoteProxy: startRemoteProxy,
     get pickerReason() { return pickerReason; },
     get pickerFailurePort() { return pickerFailurePort; },
     proxyPort: proxy.port,
@@ -413,6 +435,8 @@ export async function startClaudeIntercept<T>(options: StartClaudeInterceptOptio
   activeState = state;
   activePicker = pickerProxyLive ? picker : null;
   activeController = controller;
+  activeRemoteProxyPort = null;
+  activeRemoteProxyStart = startRemoteProxy;
   const ownPicker = picker;
   const ownController = controller;
   return {
@@ -426,12 +450,16 @@ export async function startClaudeIntercept<T>(options: StartClaudeInterceptOptio
       if (activeState === state) activeState = null;
       if (activePicker === ownPicker) activePicker = null;
       if (activeController === ownController) activeController = null;
+      if (activeRemoteProxyStart === startRemoteProxy) {
+        activeRemoteProxyStart = null;
+        activeRemoteProxyPort = null;
+      }
       pickerProxyLive = false;
-      const remote = await remoteProxy?.catch(() => undefined);
-      await remote?.close();
-      await remoteListener?.stop(true);
       await ownPicker?.stop();
       await pickerProxy?.close();
+      try { await remoteProxyInflight; } catch { /* stop won the lazy-bind race */ }
+      await remoteProxy?.close();
+      await remoteListener?.stop(true);
       await proxy.close();
       await listener.stop(true);
     },

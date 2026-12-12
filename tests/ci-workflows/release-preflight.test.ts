@@ -536,21 +536,33 @@ test("candidate and publication jobs require owner dispatch and rerun independen
   for (const file of ["release.yml", "service-lifecycle.yml"]) {
     const workflow = Bun.YAML.parse(readFileSync(repoPath(".github/workflows", file), "utf8")) as Workflow;
     const jobs = file === "release.yml"
-      ? ["preflight", "package-standalone", "package-desktop", "package-npm", "verify-npm", "verify-release", "attach-release", "publish", "release-outcomes", "fork-publish"]
+      ? ["preflight", "package-standalone", "package-desktop", "package-ocx-child", "package-npm", "verify-npm", "verify-release", "attach-release", "publish", "release-outcomes", "fork-publish"]
       : ["linux-systemd", "macos-launchd", "windows-schtasks"];
     for (const id of jobs) {
       const condition = workflow.jobs?.[id]?.if;
       expect(condition, `${file}:${id}`).toBeDefined();
-      const expression = condition!.replace(/^\$\{\{\s*|\s*\}\}$/g, "").replaceAll("inputs.dry-run", "inputs.dryRun").replaceAll("needs.validate-dispatch", "needs.validateDispatch").replaceAll("needs.verify-release", "needs.verifyRelease").replaceAll("needs.fork-publish", "needs.forkPublish");
+      const expression = condition!.replace(/^\$\{\{\s*|\s*\}\}$/g, "").replaceAll("inputs.dry-run", "inputs.dryRun").replaceAll("needs.validate-dispatch", "needs.validateDispatch").replaceAll("needs.verify-release", "needs.verifyRelease").replaceAll("needs.fork-publish", "needs.forkPublish").replace(/needs\.(package-[a-z-]+)/g, 'needs["$1"]');
       const evaluate = new Function("github", "inputs", "needs", "always", "vars", `return (${expression});`);
-      const run = (actor: string | undefined, triggering_actor: string | undefined, repository = "alexalok/opencodex", dryRun = false, disableMacos = "") => evaluate(
+      const run = (actor: string | undefined, triggering_actor: string | undefined, repository = "alexalok/opencodex", dryRun = false, disableMacos = "", overriddenNeeds: Record<string, {result: string}> = {}) => evaluate(
         { actor, triggering_actor, repository, event_name: "workflow_dispatch", ref: "refs/heads/dev" },
-        { dryRun }, { validateDispatch: { result: "success" }, verifyRelease: { result: "success" }, forkPublish: { result: "success" }, publish: { result: "success" } }, () => true, { OCX_DISABLE_MACOS_CI: disableMacos.toLowerCase() },
+        { dryRun }, { validateDispatch: { result: "success" }, verifyRelease: { result: "success" }, forkPublish: { result: "success" }, publish: { result: "success" },
+          "package-desktop": { result: "success" }, "package-standalone": { result: "success" },
+          "package-npm": { result: repository === "alexalok/opencodex" ? "skipped" : "success" },
+          "package-ocx-child": { result: repository === "alexalok/opencodex" ? "skipped" : "success" }, ...overriddenNeeds }, () => true, { OCX_DISABLE_MACOS_CI: disableMacos.toLowerCase() },
       );
+      if (id === "verify-release") {
+        for (const repository of ["alexalok/opencodex", "lidge-jun/opencodex"]) {
+          for (const job of ["validateDispatch", "package-standalone", "package-desktop", "package-npm", "package-ocx-child"]) {
+            for (const result of ["failure", "cancelled"]) {
+              expect(run("alexalok", "alexalok", repository, false, "", { [job]: { result } }), job).toBe(false);
+            }
+          }
+        }
+      }
       if (file === "service-lifecycle.yml") {
         for (const disabled of ["true", "TRUE"]) expect(run("alexalok", "alexalok", "alexalok/opencodex", false, disabled), id).toBe(id !== "macos-launchd");
       }
-      const npmOnly = ["package-npm", "verify-npm", "publish", "release-outcomes"].includes(id);
+      const npmOnly = ["package-ocx-child", "package-npm", "verify-npm", "publish", "release-outcomes"].includes(id);
       expect(run("alexalok", "alexalok"), `${file}:${id}`).toBe(!npmOnly);
       expect(run("jack-o-mania", "jack-o-mania"), `${file}:${id}`).toBe(!npmOnly);
       for (const pair of [["writer", "writer"], ["alexalok", "writer"], ["writer", "alexalok"], [undefined, "alexalok"], ["alexalok", undefined]]) {

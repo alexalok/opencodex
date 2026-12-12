@@ -28,10 +28,7 @@ import {
   sendUpstreamFrame,
   webSocketFrameBytes,
 } from "./live-sideband";
-import {
-  withRequestLogId,
-  withMessagesRequestLogId,
-} from "./startup-warnings";
+import { withRequestLogId, withMessagesRequestLogId } from "./startup-warnings";
 
 import { remoteWorkspaceEnabled } from "../../remote-control/workspace-activation";
 import { markActivity } from "../../lib/sidecar-tracker";
@@ -72,10 +69,7 @@ import {
   serveGuiFile,
   serveSessionBootstrap,
 } from "../gui-static";
-import {
-  formatErrorResponse,
-  type ResponsesTerminalStatus,
-} from "../../bridge";
+import { formatErrorResponse, type ResponsesTerminalStatus } from "../../bridge";
 import {
   isDraining,
   registerTurn,
@@ -95,6 +89,7 @@ import {
 import { sessionLaneIdFromRequest } from "../request-log-conversation";
 import { mintConnectionReplayScope, releaseConnectionReplayScope } from "../../responses/state/connection-scope";
 import { responseWithDeferredRequestLog } from "../relay";
+import { proxyErrorCode } from "../../lib/client-error-body";
 import { createRequestMetricsOwner } from "../request-metrics";
 import { cachedKiroQuotaMetricRows } from "../../providers/kiro-quota-metrics";
 import {
@@ -593,7 +588,8 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         const replayPrincipal = resolveFilteredReplayPrincipal(req, config, admission, forwardHeaders);
         // An unidentified loopback caller gets a server-minted replay scope bound to this
         // socket and its handshake thread; a keyed caller keeps the durable principal path.
-        const unidentifiedLoopback = admission.kind === "loopback" && resolveContextPrincipal(req, config, admission) === undefined;
+        const handshakePrincipal = resolveContextPrincipal(req, config, admission);
+        const unidentifiedLoopback = admission.kind === "loopback" && handshakePrincipal === undefined;
         const replayScope = unidentifiedLoopback ? mintConnectionReplayScope(req.headers.get("thread-id") ?? undefined) : undefined;
         const shadowFollowLocalScope = unidentifiedLoopback ? localShadowFollowScope(req.headers) : undefined;
         // Upgrade on the server that RECEIVED this request, not the captured `server`
@@ -606,7 +602,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
             admission,
             websocketLease,
             sessionLaneIdFromRequest(req.headers),
-            classifyUsageClient(req.headers), replayPrincipal, replayScope,
+            classifyUsageClient(req.headers), replayPrincipal, replayScope, handshakePrincipal,
           ), shadowFollowLocalScope, peerLocal: currentRequestIsLocal() },
         })) return undefined as unknown as Response;
         releaseConnectionReplayScope(replayScope);
@@ -1326,6 +1322,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         const endpoint = url.pathname.endsWith("/edits") ? "edits" as const : "generations" as const;
         return runAdmittedHttpTurn(req, policy, async turnAdmissionLease => {
           const response = await handleImages(req, config, endpoint, logCtx, turnAdmissionLease, admission);
+          logCtx.errorCode = proxyErrorCode(response) ?? logCtx.errorCode;
           addFinalRequestLog(requestId, start, logCtx, response.status, response.status === 499 ? { closeReason: "client_cancel" } : undefined);
           return withCors(response, req, policy);
         }, { requestId, start, logCtx });
@@ -1412,12 +1409,12 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         return runAdmittedHttpTurn(req, policy, async turnAdmissionLease => {
           const response = await handleContextHistory(req, config, logCtx, contextEndpoint(url.pathname)!,
             turnAdmissionLease, admission, () => resolveApiAuth(req, ingress === "hub-link" ? linkPolicy() : policy));
+          logCtx.errorCode = proxyErrorCode(response) ?? logCtx.errorCode;
           addFinalRequestLog(requestId, start, logCtx, response.status,
             response.status === 499 ? { closeReason: "client_cancel" } : undefined);
           return withCors(response, req, policy);
         }, { requestId, start, logCtx });
       }
-
       if (url.pathname === "/v1/alpha/search" && req.method === "POST") {
         disableResponsesRequestTimeout(req, requestServer);
         if (isDraining()) {
@@ -1438,12 +1435,12 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         };
         return runAdmittedHttpTurn(req, policy, async turnAdmissionLease => {
           const response = await handleSearch(req, config, logCtx, turnAdmissionLease, admission);
+          logCtx.errorCode = proxyErrorCode(response) ?? logCtx.errorCode;
           addFinalRequestLog(requestId, start, logCtx, response.status,
             response.status === 499 ? { closeReason: "client_cancel" } : undefined);
           return withCors(response, req, policy);
         }, { requestId, start, logCtx });
       }
-
       if (url.pathname === "/v1/responses" && req.method === "POST") {
         if (isDraining()) {
           return drainingResponse(req, policy);
@@ -1616,7 +1613,6 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         }, { requestId, start, logCtx, onLogged: () => { ownsRequestLog = true; } });
         return ownsRequestLog ? withRequestLogId(response, requestId) : response;
       }
-
       if (url.pathname === "/v1/audio/transcriptions" && req.method === "POST") {
         disableResponsesRequestTimeout(req, requestServer);
         if (isDraining()) return drainingResponse(req, policy);
@@ -1635,6 +1631,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         };
         return runAdmittedHttpTurn(req, policy, async lease => {
           const response = await handleAudioTranscriptions(req, config, logCtx, admission, lease);
+          logCtx.errorCode = proxyErrorCode(response) ?? logCtx.errorCode;
           addFinalRequestLog(requestId, start, logCtx, response.status);
           return withCors(response, req, policy);
         }, { requestId, start, logCtx });
@@ -1696,6 +1693,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
           const response = audioClient
             ? await handleExternalLive(req, config, logCtx, { client: audioClient, lease: turnAdmissionLease, bindings: liveCallBindings })
             : await handleLive(req, config, logCtx, turnAdmissionLease, admission);
+          logCtx.errorCode = proxyErrorCode(response) ?? logCtx.errorCode;
           addFinalRequestLog(
             requestId,
             start,
@@ -1797,6 +1795,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         }
         if (resolved instanceof Response) {
           releaseAcquisition();
+          logCtx.errorCode = proxyErrorCode(resolved) ?? logCtx.errorCode;
           finalizeLiveRequest(resolved.status);
           return withCors(resolved, req, policy);
         }

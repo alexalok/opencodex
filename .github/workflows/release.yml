@@ -65,7 +65,6 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
-
       - name: Resolve eligible source
         id: source
         env:
@@ -108,17 +107,14 @@ jobs:
           }
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `source_sha=${result.sourceSha}\nworkflow_sha=${process.env.GITHUB_SHA}\n`);
           NODE
-
       - name: Checkout selected source for version resolution
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
           ref: ${{ steps.source.outputs.source_sha }}
           path: candidate
           persist-credentials: false
-
       - name: Setup project Bun
         uses: ./.github/actions/setup-project-bun
-
       - name: Resolve release version
         id: version
         env:
@@ -176,7 +172,6 @@ jobs:
             if (process.env.EXPECTED_VERSION && process.env.EXPECTED_VERSION !== version) throw new Error("expected version differs from derived version");
             appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
           '
-
       - name: Select enabled release platforms
         id: platforms
         env:
@@ -251,10 +246,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
-
       - name: Setup project Bun
         uses: ./.github/actions/setup-project-bun
-
       - name: Stamp preflight version
         run: |
           set -euo pipefail
@@ -262,10 +255,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$WORKFLOW_SHA"
           bun scripts/release-version-sources.ts sync "$RELEASE_VERSION"
           bun scripts/release-version-sources.ts check "$RELEASE_VERSION"
-
       - name: Fetch the dev line
         run: git fetch --no-tags --depth=1 origin +refs/heads/dev:refs/remotes/origin/dev
-
       - name: Refuse a release that cannot publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -298,17 +289,14 @@ jobs:
         with:
           ref: ${{ needs.validate-dispatch.outputs.source_sha }}
           persist-credentials: false
-
       - name: Checkout trusted release policy
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
           ref: ${{ needs.validate-dispatch.outputs.workflow_sha }}
           path: trusted-release-policy
           persist-credentials: false
-
       - name: Setup project Bun
         uses: ./trusted-release-policy/.github/actions/setup-project-bun
-
       - name: Stamp and verify release version
         shell: bash
         run: |
@@ -338,16 +326,12 @@ jobs:
         continue-on-error: true
         shell: bash
         run: bash scripts/ci/windows-signing-outcome.sh standalone "$RUNNER_TEMP/windows-signing-outcome"
-
       - name: Install dependencies
         run: bun install --frozen-lockfile --os=${{ matrix.dependency_os }} --cpu=${{ matrix.dependency_cpu }}
-
       - name: Build dashboard
         run: bun run build:gui
-
       - name: Build standalone binary
         run: bun run build:standalone --target ${{ matrix.target }}
-
       - name: Smoke test standalone binary
         if: matrix.smoke && runner.os != 'Windows'
         shell: bash
@@ -364,7 +348,6 @@ jobs:
           done
           curl -fsS http://127.0.0.1:10177/healthz
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:10177/)" = 200
-
       - name: Smoke test standalone binary (Windows)
         if: matrix.smoke && runner.os == 'Windows'
         shell: pwsh
@@ -416,7 +399,6 @@ jobs:
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 3600
           output-artifact-directory: ${{ runner.temp }}/signpath-signed-ocx
-
       - name: Swap in the verified signed Windows binary
         id: swap-ocx
         if: steps.windows-signing.outputs.mode == 'sign'
@@ -432,7 +414,6 @@ jobs:
             -SignedDirectory (Join-Path $env:RUNNER_TEMP "signpath-signed-ocx") `
             -SubmitOutcome "$env:SIGNPATH_OUTCOME" `
             -Trust $env:SIGNING_TRUST
-
       - name: Archive standalone release
         shell: bash
         env:
@@ -468,7 +449,6 @@ jobs:
           SIGNED: ${{ steps.swap-ocx.outputs.signed }}
           PACKAGED_FILE: dist/ocx-${{ needs.validate-dispatch.outputs.version }}-${{ matrix.target }}.zip
         run: bash scripts/ci/windows-signing-outcome.sh standalone "$RUNNER_TEMP/windows-signing-outcome" "$PACKAGED_FILE"
-
       - name: Upload the Windows signing outcome
         if: always() && runner.os == 'Windows'
         continue-on-error: true
@@ -480,7 +460,6 @@ jobs:
           retention-days: 7
           # A re-run of this leg replaces its earlier record; if that upload fails, the stale record's digest no longer matches.
           overwrite: true
-
       - name: Upload standalone release
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -518,17 +497,14 @@ jobs:
         with:
           ref: ${{ needs.validate-dispatch.outputs.source_sha }}
           persist-credentials: false
-
       - name: Checkout trusted release policy
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
           ref: ${{ needs.validate-dispatch.outputs.workflow_sha }}
           path: trusted-release-policy
           persist-credentials: false
-
       - name: Setup project Bun
         uses: ./trusted-release-policy/.github/actions/setup-project-bun
-
       - name: Stamp and verify release version
         shell: bash
         run: |
@@ -574,29 +550,23 @@ jobs:
         env:
           RELEASE_VERSION: ${{ needs.validate-dispatch.outputs.version }}
         run: bun trusted-release-policy/scripts/release-version-sources.ts check "$RELEASE_VERSION" --root .
-
       - name: Install project dependencies
         run: bun install --frozen-lockfile --os=${{ matrix.dependency_os }} --cpu=${{ matrix.dependency_cpu }}
-
       - name: Build dashboard
         run: bun run build:gui
-
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
         with:
           toolchain: stable
           targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-
       - name: Install Linux desktop dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
-
       - name: Install desktop dependencies
         working-directory: desktop
         run: bun install --frozen-lockfile
-
       - name: Prepare macOS sidecars
         if: runner.os == 'macOS'
         run: |
@@ -606,7 +576,6 @@ jobs:
             desktop/src-tauri/binaries/ocx-x86_64-apple-darwin \
             -output desktop/src-tauri/binaries/ocx-universal-apple-darwin
           lipo desktop/src-tauri/binaries/ocx-universal-apple-darwin -verify_arch arm64 x86_64
-
       - name: Prepare sidecar
         if: runner.os != 'macOS'
         run: bun desktop/scripts/prepare-sidecar.ts --target ${{ matrix.sidecar-targets }}
@@ -664,7 +633,6 @@ jobs:
             -s -k "$keychain_password" "$keychain" > /dev/null
           # shellcheck disable=SC2046 # the keychain list is intentionally word-split into arguments
           security list-keychain -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-
       - name: Build WidgetKit extension
         if: runner.os == 'macOS'
         env:
@@ -674,7 +642,6 @@ jobs:
           # app shipped with an extension macOS will not register.
           WIDGET_SIGN_REQUIRED: ${{ env.DESKTOP_SIGNING_CONFIGURED == 'true' && '1' || '0' }}
         run: bash desktop/scripts/build-widget.sh
-
       - name: Verify the extension carries the release signature
         if: runner.os == 'macOS'
         env:
@@ -736,14 +703,12 @@ jobs:
             grep -q "flags=.*runtime" <<<"$description"
             grep -q "Timestamp=" <<<"$description"
           done
-
       - name: Prepare Windows installer version
         if: runner.os == 'Windows'
         shell: bash
         env:
           RELEASE_VERSION: ${{ needs.validate-dispatch.outputs.version }}
         run: bun desktop/scripts/windows-installer-config.ts "$RELEASE_VERSION" "$RUNNER_TEMP/opencodex-msi.json"
-
       - name: Prepare desktop release config
         shell: bash
         env:
@@ -761,7 +726,6 @@ jobs:
           }
           fs.writeFileSync(path.join(root, 'opencodex-release.json'), JSON.stringify(config), { mode: 0o600 });
           NODE
-
       - name: Preserve the compiled Linux sidecar
         if: runner.os == 'Linux'
         run: |
@@ -808,7 +772,6 @@ jobs:
             exit 1
           fi
           echo "path=${installers[0]}" >> "$GITHUB_OUTPUT"
-
       - name: Upload the unsigned Windows installer for signing
         id: unsigned-msi
         if: steps.windows-signing.outputs.mode == 'sign' && steps.windows-msi.outcome == 'success'
@@ -862,7 +825,6 @@ jobs:
             -Trust $env:SIGNING_TRUST `
             -Installer `
             -UpdaterSignature
-
       - name: Verify the packaged universal macOS runtime
         if: runner.os == 'macOS'
         run: |
@@ -883,7 +845,6 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: bun run tauri-cli build --ci --target ${{ matrix.target }} --bundles appimage --config "${{ runner.temp }}/opencodex-release.json"
-
       - name: Build Linux deb bundle
         if: runner.os == 'Linux'
         working-directory: desktop
@@ -892,7 +853,6 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: bun run tauri-cli build --ci --target ${{ matrix.target }} --bundles deb --config "${{ runner.temp }}/opencodex-release.json"
-
       - name: Stage isolated Linux release bundles
         if: runner.os == 'Linux'
         shell: bash
@@ -914,7 +874,6 @@ jobs:
       - name: Verify the packaged Linux sidecar
         if: runner.os == 'Linux'
         run: bash desktop/scripts/verify-linux-sidecar.sh "$DESKTOP_BUNDLE_ROOT/appimage"
-
       - name: Rename release assets
         shell: bash
         env:
@@ -946,7 +905,6 @@ jobs:
           SIGNED: ${{ steps.swap-msi.outputs.signed }}
           PACKAGED_FILE: dist/release/OpenCodex-${{ needs.validate-dispatch.outputs.version }}-windows-x64.msi
         run: bash scripts/ci/windows-signing-outcome.sh desktop "$RUNNER_TEMP/windows-signing-outcome" "$PACKAGED_FILE"
-
       - name: Upload the Windows signing outcome
         if: always() && runner.os == 'Windows'
         continue-on-error: true
@@ -1007,7 +965,6 @@ jobs:
             exit 1
           fi
           exit "$bad"
-
       - name: Upload desktop release
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -1025,10 +982,21 @@ jobs:
             security delete-keychain "${OPENCODEX_SIGNING_KEYCHAIN}"
           fi
 
+  # The fork publishes standalone and desktop assets only. Child digests are distributed through npm.
+  package-ocx-child:
+    if: ${{ github.repository != 'alexalok/opencodex' }}
+    needs: [validate-dispatch, preflight]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-ocx-child.yml
+    with:
+      source_sha: ${{ needs.validate-dispatch.outputs.source_sha }}
+      version: ${{ needs.validate-dispatch.outputs.version }}
+
   # Candidate code and npm lifecycle scripts run only in this read-only job.
   package-npm:
     if: ${{ github.repository != 'alexalok/opencodex' }}
-    needs: [validate-dispatch, preflight]
+    needs: [validate-dispatch, preflight, package-ocx-child]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -1063,6 +1031,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           bun trusted-release-policy/scripts/release-version-sources.ts sync "$RELEASE_VERSION" --root .
           bun trusted-release-policy/scripts/release-version-sources.ts check "$RELEASE_VERSION" --root .
+
+      - name: Download the ocx-child digest manifest
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: child-release-digests
+          path: native/ocx-child
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -1252,9 +1226,16 @@ jobs:
 
   # Verify platform coverage, checksums, signatures and updater manifest, including dry runs.
   verify-release:
-    if: ${{ (github.repository != 'alexalok/opencodex' || ((github.actor == 'alexalok' || github.actor == 'jack-o-mania') && (github.triggering_actor == 'alexalok' || github.triggering_actor == 'jack-o-mania'))) }}
+    if: >-
+      ${{ always() && needs.validate-dispatch.result == 'success' &&
+          needs.package-standalone.result == 'success' && needs.package-desktop.result == 'success' &&
+          ((github.repository == 'alexalok/opencodex' && needs.package-npm.result == 'skipped' &&
+            needs.package-ocx-child.result == 'skipped' && (github.actor == 'alexalok' || github.actor == 'jack-o-mania') &&
+            (github.triggering_actor == 'alexalok' || github.triggering_actor == 'jack-o-mania')) ||
+           (github.repository != 'alexalok/opencodex' && needs.package-npm.result == 'success' &&
+            needs.package-ocx-child.result == 'success')) }}
     runs-on: ubuntu-latest
-    needs: [validate-dispatch, package-standalone, package-desktop]
+    needs: [validate-dispatch, package-standalone, package-desktop, package-ocx-child, package-npm]
     timeout-minutes: 10
     permissions:
       contents: read
@@ -1287,6 +1268,21 @@ jobs:
           merge-multiple: true
           path: dist/release
 
+      - name: Download ocx-child builds
+        if: github.repository != 'alexalok/opencodex'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: ocx-child-*
+          merge-multiple: true
+          path: dist/release
+
+      - name: Download npm package by immutable artifact ID
+        if: github.repository != 'alexalok/opencodex'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ needs.package-npm.outputs.artifact_id }}
+          path: npm-artifact
+
       - name: Verify release assets
         env:
           RELEASE_VERSION: ${{ needs.validate-dispatch.outputs.version }}
@@ -1299,6 +1295,10 @@ jobs:
             --sha "$SOURCE_SHA"
             --receipt-out verification/receipt.json
           )
+          if [ "$GITHUB_REPOSITORY" != alexalok/opencodex ]; then
+            tar -xzOf npm-artifact/package.tgz package/native/ocx-child/SHA256SUMS > verification-ocx-child-SHA256SUMS
+            args+=(--ocx-child-manifest verification-ocx-child-SHA256SUMS)
+          fi
           # HEAD release policy requires updater signatures whenever the key is configured.
           if [ "$UPDATER_SIGNING_CONFIGURED" = "true" ]; then
             args+=(--manifest-out dist/release/latest.json --require-signatures)
