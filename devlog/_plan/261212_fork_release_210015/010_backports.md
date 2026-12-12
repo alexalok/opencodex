@@ -109,3 +109,10 @@ actions. Ordinary admin sign-in and remembered-device access remain available.
 2.100.39 carries per-turn Responses WebSocket admission from the same dev PR
 by Aleksei Chistiakov (`28314bd17d`, fixtures in `29907a0de5`). Each turn checks current
 credentials and listener policy before dispatch, including rotation overlap.
+
+The v2.100.15 handler predates dev's subsequent-turn model tracking and ACP
+resume state. Its compatibility commit wires the reviewed admission check into
+the existing handler and bridge, and adds the imports needed by the same
+regression assertions in the older fixture. The socket and layout suites
+passed all 239 cases on this implementation, including rotation, dispatch,
+native steering and replay attribution.
