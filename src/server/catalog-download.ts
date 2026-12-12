@@ -110,11 +110,11 @@ export function projectHubDiscoveries(catalog: RawCatalog | null, config: OcxCon
     && slugs.includes(trustedAccountBoundNativeCatalogSlug(entry) ?? entry.slug));
   applyNativeVisibility(entries, new Set(config.disabledModels ?? []), selectors.length > 0);
   applyFullModelPickerOrder(entries, config.modelPickerOrder ?? []);
-  const additions = omitDisabledNativeCatalogEntries(entries, config);
-  if (!additions.length) return catalog;
+  if (!entries.length) return catalog;
   // The finalizer stamps rows in place and resolves targets across the whole catalog.
   // Existing rows participate in lookup, but only additions receive publishable changes.
-  finalizeAutoReviewModelOverride([...existing.map(row => ({ ...row })), ...additions], existing, config);
+  finalizeAutoReviewModelOverride([...existing.map(row => ({ ...row })), ...entries], existing, config);
+  const additions = omitDisabledNativeCatalogEntries(entries, config);
   return { ...catalog, models: [...existing, ...additions] };
 }
 

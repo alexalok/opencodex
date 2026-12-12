@@ -62,6 +62,16 @@ test("hub discoveries resolve reviewers against the complete catalog and invalid
     const publicKey = catalogProjectionKey(config);
     provider.apiKey = "private-fixture";
     expect(catalogProjectionKey(config)).toBe(publicKey);
+    // Normal convergence resolves a reviewer before omitting its disabled picker row.
+    const accountModel = `work/${future}`;
+    config.autoReviewOverride = { enabled: true, model: accountModel };
+    config.disabledModels = [accountModel];
+    config.omitDisabledNativeModels = true;
+    const omitted = await serializePersistedCatalog(config);
+    const rows = JSON.parse(omitted.body!).models as Array<{ slug: string; auto_review_model_override?: string }>;
+    expect(rows.some(row => row.slug === accountModel)).toBe(false);
+    expect(rows.find(row => row.slug === future)?.auto_review_model_override).toBe(accountModel);
+    expect(revision.current()?.etag).toBe(omitted.etag);
     expect(readFileSync(catalogPath, "utf8")).toBe(persisted);
   } finally {
     resetDiscoveredNativeModelsForTests();
