@@ -78,3 +78,11 @@ base in the fork's ingress-policy module. The trusted release workflow and
 CI fingerprints match reviewed dev policy. No runtime from the later
 upstream syncs #51 or #55 was used, and no release-only compatibility
 adaptation was required.
+
+## Dev-first release-review corrections
+
+Fork dev PR #57 merged at `62073aa976d18f7a5f5cb68bda8e4788661bc986` (reviewed head `4ef8035fe374f898a6a31f6bc20e168f8f1c9d70`).
+2.100.36 carries the hub catalog reviewer fix by Aleksei Chistiakov
+(`a48d07af9e`, `4ef8035fe3`). Projected rows resolve global, Codex root,
+and provider reviewers before picker omission. Link catalog revisions track the
+effective reviewer settings. The combined dev patch applied unchanged.

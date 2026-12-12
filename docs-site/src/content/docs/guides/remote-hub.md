@@ -76,6 +76,8 @@ still uses that file through `model_catalog_json`, shutdown restores its native 
 an upgrade, compare routed model slugs in authenticated `GET /v1/catalog` responses. A healthy
 `/v1/models` response alone does not verify the catalog clients download.
 
+Clients syncing newly discovered native models receive the hub’s configured approval reviewer immediately, including when its target exists only in the saved catalog.
+
 Human-readable readiness diagnostics show control characters in catalog values as visible hexadecimal escapes, both when you first connect and when `ocx sync` refuses a refreshed hub catalog. Structured JSON status retains the original diagnostic value.
 
 You do not have to assemble that line by hand. `ocx hub invite`, run on the hub, mints the code and
