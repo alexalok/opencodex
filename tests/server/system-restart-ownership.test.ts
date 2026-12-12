@@ -145,6 +145,9 @@ await import(${JSON.stringify(fixturePath("restart-parent-ownership-runner.ts"))
   const parent = child = Bun.spawn([process.execPath, entry, "start", "parent"], {
     cwd: repoRoot(), env: { ...process.env, ...processes.env, HOME: owned.root, USERPROFILE: owned.root,
       OPENCODEX_HOME: owned.configDir, CODEX_HOME: owned.codexHome,
+      // The fixture launches Bun directly from a temporary source tree without a bundled runtime.
+      // Carry the actual launcher identity into the handoff, as the package launcher does.
+      OCX_BUN_RUNTIME_SOURCE: "process", OCX_BUN_RUNTIME_PATH: process.execPath,
       OCX_OWNER_REGISTRY_DIR: owned.path("registry"), XDG_RUNTIME_DIR: owned.root },
     stdout: "pipe", stderr: "pipe",
   });

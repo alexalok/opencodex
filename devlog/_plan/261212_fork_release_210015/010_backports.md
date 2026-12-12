@@ -60,3 +60,21 @@ by Aleksei Chistiakov (4ebae57ebf, 3305c277f1, cb369598d1). This prevents
 hub shutdown from stripping unbound server catalogs used by remote clients.
 The diff is measured from the first parent of the dev merge. The intervening
 upstream sync in #51 is outside this release.
+
+## Qualification fixtures
+
+Fork dev PR #56 (`b30ba5445f3e9422538f15f84ae7c9bd6cf8c997`,
+reviewed head `8f5df83e4010233ac9dc98e3d09d136284de7701`) restores npm
+archive enumeration, explicit runtime selection, and synthetic credential
+isolation from #45 by Aleksei Chistiakov (ec88c84fe2, 9a33afd2db, 5cdc216d8b).
+It also identifies the directly launched test runtime during restart handoff.
+These five test files applied directly from the dev merge. The package and
+desktop versions stay at 2.100.35 because this change adds no product feature.
+
+The release audit compared the previous fork commit 171d5afa87 to its
+upstream base 5c350d0132, and the proposed release to 110235d470 and dev.
+The prior release's loopback admission helper is present on the selected
+base in the fork's ingress-policy module. The trusted release workflow and
+CI fingerprints match reviewed dev policy. No runtime from the later
+upstream syncs #51 or #55 was used, and no release-only compatibility
+adaptation was required.
