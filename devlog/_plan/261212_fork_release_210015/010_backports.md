@@ -52,3 +52,11 @@ are already supplied by upstream.
 Dev PR #50 (`803fa69c4b2f80156aaf5b105724cd8a4979489c`) reconciled the
 published v2.100.30 protections and fixtures onto the selected upstream API.
 Its merge follows #44, #46, #47, and #49 without intervening upstream changes.
+
+## Hub catalog continuity
+
+2.100.35 carries dev PR #52 (`8e8bdf748d7ef18e38e0204b831ac827152541b3`),
+by Aleksei Chistiakov (4ebae57ebf, 3305c277f1, cb369598d1). This prevents
+hub shutdown from stripping unbound server catalogs used by remote clients.
+The diff is measured from the first parent of the dev merge. The intervening
+upstream sync in #51 is outside this release.

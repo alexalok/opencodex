@@ -55,6 +55,11 @@ line: this repository has current `dev` and versioned backports.
   newest published, non-prerelease upstream release at least seven full days old
   when starting a new local installation line. Preserve configuration and a
   verified rollback path during upgrades.
+  For hub upgrades, record routed model slugs and visibility from authenticated
+  `GET /v1/catalog` before stopping the hub and compare them after startup.
+  After client sync, confirm the Mac catalog, `models_cache.json`, and picker
+  agree on routed identities and visibility. Fail verification on unexplained
+  loss or hiding of routes even when `/v1/models` succeeds.
 - Fork releases are GitHub-only: never publish an npm package or modify npm
   dist-tags. The trusted release workflow builds and verifies standalone/desktop
   assets; upstream npm versions do not constrain fork release numbering.
