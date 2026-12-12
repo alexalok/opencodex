@@ -223,8 +223,9 @@ describe("Codex CLI selection inspection boundary", () => {
         cwd: dir, encoding: "utf8", timeout: 30_000, env: npmEnv,
       });
       expect(packed.status).toBe(0);
-      const meta = JSON.parse(packed.stdout) as { filename?: string }[];
-      const filename = meta[0]?.filename ?? "";
+      const packages = Object.values(JSON.parse(packed.stdout)) as { filename?: string }[];
+      expect(packages).toHaveLength(1);
+      const filename = packages[0]?.filename ?? "";
       // The tarball name comes from npm's own report, never a guess at how the
       // scoped package name is flattened.
       expect(filename).toMatch(/^[^/\\]+[.]tgz$/);
