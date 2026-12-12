@@ -16,7 +16,7 @@ import { repoPath } from "../helpers/repo-root";
 import { SPAWN_BUDGET_MS } from "../helpers/test-budget";
 
 type Step = { name?: string; id?: string; if?: string; run?: string; env?: Record<string, string> };
-type Job = { outputs?: Record<string, string>; permissions?: Record<string, string>; steps?: Step[] };
+type Job = { env?: Record<string, string>; outputs?: Record<string, string>; permissions?: Record<string, string>; steps?: Step[] };
 const release = Bun.YAML.parse(readFileSync(repoPath(".github", "workflows", "release.yml"), "utf8")) as {
   jobs: Record<string, Job | undefined>;
 };
@@ -52,16 +52,33 @@ describe("release outcome wiring", () => {
             const actual = evaluate({ repository, actor, triggering_actor }, {
               validateDispatch: { result: validated }, publish: { result: publish }, "attach-release": { result: "skipped" },
             }, { dryRun }, () => true);
-            expect(actual).toBe(validated === "success" && !dryRun && repository !== "alexalok/opencodex");
+            const authorized = repository !== "alexalok/opencodex" || (actor === "alexalok" && triggering_actor === "alexalok");
+            expect(actual).toBe(validated === "success" && !dryRun && authorized);
           }
         }
       }
     }
   });
 
+  test.skipIf(process.platform === "win32")("fork releases require both publication and attachment to succeed", () => {
+    const guard = outcomes?.steps?.find(step => step.name === "Require completed fork publication");
+    expect(guard?.if).toBe("github.repository == 'alexalok/opencodex'");
+    expect(outcomes?.env?.FORK_PUBLISH_RESULT).toBe("${{ needs.fork-publish.result }}");
+    const results = ["success", "skipped", "failure", "cancelled"];
+    for (const publish of results) for (const attach of results) {
+      const check = Bun.spawnSync(["bash", "-e", "-c", guard!.run!], {
+        env: { FORK_PUBLISH_RESULT: publish, ATTACH_RESULT: attach }, stdout: "pipe", stderr: "pipe",
+      });
+      expect(check.exitCode === 0, `publish=${publish}, attach=${attach}`).toBe(publish === "success" && attach === "success");
+    }
+  });
+
   test("a read-only job reports after publish and attach when dispatch validation succeeded", () => {
-    expect(outcomes?.needs).toEqual(["validate-dispatch", "publish", "attach-release"]);
-    expect(outcomes?.if).toBe("${{ github.repository != 'alexalok/opencodex' && always() && needs.validate-dispatch.result == 'success' && inputs.dry-run != true }}");
+    expect(outcomes?.needs).toEqual(["validate-dispatch", "publish", "fork-publish", "attach-release"]);
+    expect(outcomes?.if).toContain("always()");
+    expect(outcomes?.env?.ATTACH_RESULT).toBe("${{ needs.attach-release.result }}");
+    expect(outcomes?.steps?.find(step => step.name === "Checkout")?.if).toBe("github.repository != 'alexalok/opencodex'");
+    expect(report?.if).toBe("github.repository != 'alexalok/opencodex'");
     expect(outcomes?.permissions).toEqual({ contents: "read" });
     expect(report?.run?.trim()).toBe("bash scripts/ci/release-outcome-report.sh");
     expect(report?.env).toMatchObject({
@@ -70,7 +87,6 @@ describe("release outcome wiring", () => {
       RELEASE_VERSION: "${{ needs.validate-dispatch.outputs.version }}",
       NPM_DIST_TAG: "${{ inputs.tag }}",
       PUBLISH_RESULT: "${{ needs.publish.result }}",
-      ATTACH_RESULT: "${{ needs.attach-release.result }}",
     });
     expect(release.jobs["attach-release"]?.permissions).toEqual({ contents: "write" });
   });

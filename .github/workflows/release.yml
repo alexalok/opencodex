@@ -1352,7 +1352,10 @@ jobs:
   # Fork publication never receives npm credentials or an OIDC write permission.
   fork-publish:
     needs: [validate-dispatch, verify-release]
-    if: ${{ github.repository == 'alexalok/opencodex' && (github.actor == 'alexalok' || github.actor == 'jack-o-mania') && (github.triggering_actor == 'alexalok' || github.triggering_actor == 'jack-o-mania') && inputs.dry-run != true }}
+    if: >-
+      ${{ !cancelled() && needs.validate-dispatch.result == 'success' && needs.verify-release.result == 'success' &&
+          github.repository == 'alexalok/opencodex' && inputs.dry-run != true &&
+          (github.actor == 'alexalok' || github.actor == 'jack-o-mania') && (github.triggering_actor == 'alexalok' || github.triggering_actor == 'jack-o-mania') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1389,7 +1392,7 @@ jobs:
   attach-release:
     runs-on: ubuntu-latest
     needs: [validate-dispatch, publish, fork-publish, verify-release]
-    if: ${{ always() && inputs.dry-run != true && needs.validate-dispatch.result == 'success' && needs.verify-release.result == 'success' && ((github.repository == 'alexalok/opencodex' && (github.actor == 'alexalok' || github.actor == 'jack-o-mania') && (github.triggering_actor == 'alexalok' || github.triggering_actor == 'jack-o-mania') && needs.fork-publish.result == 'success') || (github.repository != 'alexalok/opencodex' && needs.publish.result == 'success')) }}
+    if: ${{ always() && inputs.dry-run != true && needs.validate-dispatch.result == 'success' && needs.verify-release.result == 'success' && ((github.repository == 'alexalok/opencodex' && (github.actor == 'alexalok' || github.actor == 'jack-o-mania') && (github.triggering_actor == 'alexalok' || github.triggering_actor == 'jack-o-mania') && !cancelled() && needs.fork-publish.result == 'success') || (github.repository != 'alexalok/opencodex' && needs.publish.result == 'success')) }}
     timeout-minutes: 10
     permissions:
       contents: write
@@ -1468,8 +1471,7 @@ jobs:
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
-          # Workflow inputs reach shell code through env, never by interpolation into
-          # run: source. tests/ci-workflows.test.ts enforces this repo-wide.
+          # Pass dispatch inputs through env, as required by tests/ci-workflows.test.ts.
           RELEASE_VERSION: ${{ needs.validate-dispatch.outputs.version }}
         run: |
           set -euo pipefail
@@ -1521,32 +1523,34 @@ jobs:
           case "$draft_state" in
             true) gh release edit "$release_tag" --draft=false ;;
             false) ;;
-            # A successful query that answers neither true nor false — an empty body or an
-            # unexpected shape — must not leave the release a silent draft: only an explicit
-            # false may pass.
+            # Only an explicit false confirms the release is already public.
             *) echo "unexpected draft state: $draft_state" >&2; exit 1 ;;
           esac
 
-  # Report public release and registry outcomes even when publication or attachment fails.
   release-outcomes:
     name: release outcomes
-    needs: [validate-dispatch, publish, attach-release]
-    if: ${{ github.repository != 'alexalok/opencodex' && always() && needs.validate-dispatch.result == 'success' && inputs.dry-run != true }}
+    needs: [validate-dispatch, publish, fork-publish, attach-release]
+    if: ${{ always() && needs.validate-dispatch.result == 'success' && inputs.dry-run != true && (github.repository != 'alexalok/opencodex' || ((github.actor == 'alexalok' || github.actor == 'jack-o-mania') && (github.triggering_actor == 'alexalok' || github.triggering_actor == 'jack-o-mania'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
     env:
-      SOURCE_SHA: ${{ needs.validate-dispatch.outputs.source_sha }}
-      WORKFLOW_SHA: ${{ needs.validate-dispatch.outputs.workflow_sha }}
-      RELEASE_VERSION: ${{ needs.validate-dispatch.outputs.version }}
+      FORK_PUBLISH_RESULT: ${{ needs.fork-publish.result }}
+      ATTACH_RESULT: ${{ needs.attach-release.result }}
     steps:
+      - name: Require completed fork publication
+        if: github.repository == 'alexalok/opencodex'
+        run: |
+          echo "fork-publish=$FORK_PUBLISH_RESULT attach-release=$ATTACH_RESULT"
+          [[ "$FORK_PUBLISH_RESULT" == success && "$ATTACH_RESULT" == success ]]
       - name: Checkout
+        if: github.repository != 'alexalok/opencodex'
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
           persist-credentials: false
-
       - name: Report release outcomes
+        if: github.repository != 'alexalok/opencodex'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ needs.validate-dispatch.outputs.version }}
@@ -1554,7 +1558,6 @@ jobs:
           NPM_VERSION_STATE: ${{ needs.publish.outputs.npm_version }}
           NPM_DIST_TAG_STATE: ${{ needs.publish.outputs.npm_dist_tag }}
           PUBLISH_RESULT: ${{ needs.publish.result }}
-          ATTACH_RESULT: ${{ needs.attach-release.result }}
         run: bash scripts/ci/release-outcome-report.sh
 
   publish:
