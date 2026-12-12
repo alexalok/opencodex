@@ -28,7 +28,7 @@ ocx sync
 発行されたキーは所有者だけが読める `service-api-token` に保存され、`config.json` には入りません。接続中の使用量は hub 側で同じ `apiKeyId` に絞り込まれ、切断後はローカル保存分を表示します。両者はミラーリングされません。
 `ocx service uninstall` はローカルサービスを削除しますが、クライアントが接続中である場合、接続メタデータが無効または不一致である場合、または保留中の接続マーカーが現在のキーと一致する場合は、既存のキーを保持します。古いキーに対する有効なマーカーがあっても、無関係なサービスキーは保持されません。マーカーが安全でない、不正な形式、または読み取れない場合、トークンのクリーンアップを確認できないため、キーを保持したと断定せずに警告します。接続中のクライアントのローカルキーと状態を削除するには `ocx disconnect` を使用します。
 
-管理トークンは通常の管理だけに使え、同意セッションを作ることは永久にできません。同意操作にはサーバー発行の `gui-session`、一致する Origin、CSRF が必要です。`Tailscale-User-Login` は専用管理リスナーでのみ信頼し、許可する ID を `remoteGui.allowedTailscaleUsers` に正確に設定します。
+管理トークンは通常の管理だけに使え、同意セッションを作ることは永久にできません。同意操作にはサーバー発行の `gui-session`、一致する Origin、CSRF が必要です。ハブでダッシュボードの正確な HTTPS オリジンを指定して `ocx gui pair --origin <dashboard-origin>` を実行し、そのブラウザーにワンタイムコードを入力します。保存済みキーの値をすべて表示するには、このブラウザーでオペレーターがペアリングした有効なセッションが必要です。
 
 ## サービスと Tailscale Serve
 
@@ -37,15 +37,11 @@ ocx config set runtimeRole hub
 ocx config set hostname 100.64.0.10
 ocx config set corsAllowOrigins '["http://localhost:10100"]'
 
-# 新規の standalone 設定には `hub` も `remoteGui` も存在せず、`ocx config set` は
-# 親オブジェクトを自動生成しません。いきなりネストしたパスを書くと
-# `config parent path not found: hub` で失敗します。`runtimeRole` を変えても
-# 生成されません。先にオブジェクトを作ってからフィールドを設定してください。
+# 新規設定には hub がありません。まず ocx config get hub で確認してください。存在しない場合だけ初期化し、既存の場合はフィールドごとに変更してください。
+# 親オブジェクトが存在しない場合のエラー: config parent path not found: hub
 ocx config set hub '{}'
-ocx config set remoteGui '{}'
 ocx config set hub.managementPublicOrigin '"https://hub-name.tailnet-name.ts.net"'
 ocx config set hub.managementIngress '{"enabled":true,"port":10101}'
-ocx config set remoteGui.allowedTailscaleUsers '["operator@example.com"]'
 export OPENCODEX_API_AUTH_TOKEN="$(openssl rand -hex 32)"
 ocx service install
 ```
@@ -54,12 +50,11 @@ ocx service install
 
 ```bash
 ocx config set hub '{"managementPublicOrigin":"https://hub-name.tailnet-name.ts.net","managementIngress":{"enabled":true,"port":10101}}'
-ocx config set remoteGui '{"allowedTailscaleUsers":["operator@example.com"]}'
 ```
 
 この形はオブジェクトがまだ無いときだけに使ってください。オブジェクト全体の設定はマージではなく**置換**です。すでに `hub.managementIngress` がある設定に上の行を流すと、その値は黙って消えます。既存の設定を直すときは親が揃っているので、ネストしたパスで一つずつ設定すれば他には触れません。
 
-行が通るかどうかを決めるのは二点です。値はまず JSON として解釈され、失敗すると生の文字列として扱われます。URL を `'"https://…"'` と書く理由がこれで、オブジェクト・配列・真偽値・数値は正しい JSON である必要があります。また `hub` と `remoteGui` は厳格なスキーマで、キーの打ち間違いも規格外の値も書き込み時点で `schema_invalid` エラーとして拒否されます。効かない設定が静かに残ることはありません。`managementPublicOrigin` はパス・クエリ・フラグメントを含まない裸の origin である必要があります。
+行が通るかどうかを決めるのは二点です。値はまず JSON として解釈され、失敗すると生の文字列として扱われます。URL を `'"https://…"'` と書く理由がこれで、オブジェクト・配列・真偽値・数値は正しい JSON である必要があります。また `hub` は厳格なスキーマで、キーの打ち間違いも規格外の値も書き込み時点で `schema_invalid` エラーとして拒否されます。効かない設定が静かに残ることはありません。`managementPublicOrigin` はパス・クエリ・フラグメントを含まない裸の origin である必要があります。
 
 launchd/systemd は保護された `service-api-token` を読み、設定ファイルへ秘密値を埋め込みません。
 
@@ -70,7 +65,7 @@ tailscale serve --bg --https=443 http://127.0.0.1:10101
 tailscale serve status
 ```
 
-`/healthz` の `200` はプロセスの生存確認にすぎません。`/readyz`、認証済み `GET /v1/catalog`、実際のモデル応答も確認してください。独自 TLS プロキシでは `tailscale cert hub-name.tailnet-name.ts.net` を使い、`127.0.0.1:10101` のみに転送します。`Tailscale-User-*` を偽造せず、信頼できる ID がない場合は一度限りのペアリングを使います。
+`/healthz` の `200` はプロセスの生存確認にすぎません。`/readyz`、認証済み `GET /v1/catalog`、実際のモデル応答も確認してください。独自 TLS プロキシでは `tailscale cert hub-name.tailnet-name.ts.net` を使い、`127.0.0.1:10101` のみに転送します。ハブでダッシュボードの正確な HTTPS オリジンを指定して `ocx gui pair --origin <dashboard-origin>` を実行し、そのブラウザーにワンタイムコードを入力します。
 
 <a id="giving-the-data-listener-tls"></a>
 

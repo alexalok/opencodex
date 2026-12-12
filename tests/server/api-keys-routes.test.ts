@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { loadConfig, readConfigDiagnostics, saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import { findAvailablePort } from "../../src/server/ports";
-import { createManagementSessionControl, initializeManagementAuthState, issueGuiSession } from "../../src/server/management-auth";
-import { createGuiPairingGrant } from "../../src/server/gui-session";
+import { createManagementSessionControl, initializeManagementAuthState } from "../../src/server/management-auth";
+import { createGuiPairingGrant, mintSession } from "../../src/server/gui-session";
 import { handleOauthAccountRoutes } from "../../src/server/management/oauth-account-routes";
 import type { ManagementContext } from "../../src/server/management/context";
 import { isDataPlaneAdmissionSecret } from "../../src/server/auth-cors";
@@ -481,13 +481,7 @@ describe("POST /api/keys/reveal", () => {
     const state = initializeManagementAuthState(config);
     if (!state.available) throw new Error("expected management state");
     const control = createManagementSessionControl(state);
-    const tailscaleRequest = new Request("https://hub.example.test/opencodex-session", {
-      headers: { Host: "hub.example.test", Origin: "https://dashboard.example.test",
-        "Tailscale-User-Login": "alice@example.test" },
-    });
-    expect(issueGuiSession(tailscaleRequest, config, state, { trustedTailscaleIngress: false })).toBeNull();
-    const session = issueGuiSession(tailscaleRequest, config, state, { trustedTailscaleIngress: true })!;
-    expect(session).not.toBeNull();
+    const session = mintSession("https://hub.example.test", "https://dashboard.example.test", "pairing", state, Date.now());
     const request = (overrides: Record<string, string> = {}) => new Request("https://hub.example.test/api/keys/reveal", {
       method: "POST", headers: { Host: "hub.example.test", Origin: session.browserOrigin,
         "x-opencodex-gui-origin": session.browserOrigin, "x-opencodex-api-key": session.token,
@@ -496,6 +490,9 @@ describe("POST /api/keys/reveal", () => {
     const before = session.expiresAt;
     expect(control.canRevealDataKeys?.(request(), config)).toBe(true);
     expect(session.expiresAt).toBe(before); // This check cannot extend authority.
+    const proxySession = mintSession(session.serverOrigin, session.browserOrigin, "tailscale-identity", state, Date.now());
+    expect(control.canRevealDataKeys?.(request({ "x-opencodex-api-key": proxySession.token,
+      "x-opencodex-csrf-token": proxySession.csrfToken }), config)).toBe(false);
     expect(control.canRevealDataKeys?.(request({ "x-opencodex-csrf-token": "wrong" }), config)).toBe(false);
     expect(control.canRevealDataKeys?.(request({ Origin: "https://foreign.example.test" }), config)).toBe(false);
     expect(control.canRevealDataKeys?.(request({ "x-opencodex-api-key": state.token }), config)).toBe(false);

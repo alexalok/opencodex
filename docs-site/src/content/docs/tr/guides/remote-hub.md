@@ -28,7 +28,7 @@ ocx sync
 İstemci anahtarı yalnızca sahibinin okuyabildiği `service-api-token` dosyasına yazılır, `config.json` içine yazılmaz. Bağlı kullanım hub deposundan aynı `apiKeyId` ile filtrelenir; bağlantı kesilince yerel depo kullanılır. İki depo birbirini yansıtmaz.
 `ocx service uninstall` yerel servisi kaldırır ancak istemci bağlıysa, bağlantı meta verisi geçersiz veya uyuşmuyorsa ya da bekleyen bir bağlantı işaretleyicisi geçerli anahtarla eşleşiyorsa mevcut anahtarı korur. Eski bir anahtara ait geçerli bir işaretleyici, ilgisiz bir servis anahtarını korumaz. Bir işaretleyici güvenli değilse, bozuksa veya okunamıyorsa anahtar temizliği doğrulanamaz; komut anahtarın korunduğunu iddia etmek yerine uyarır. Bağlı bir istemcinin yerel anahtarını ve durumunu kaldırmak için `ocx disconnect` kullanın.
 
-Admin token sıradan yönetim yapabilir ancak hiçbir zaman onay oturumu oluşturamaz. Onay işlemleri sunucu tarafından verilen `gui-session`, eşleşen Origin ve CSRF ister. `Tailscale-User-Login` yalnızca ayrı yönetim girişinde güvenilirdir; tam kimlikleri `remoteGui.allowedTailscaleUsers` içinde belirtin.
+Admin token sıradan yönetim yapabilir ancak hiçbir zaman onay oturumu oluşturamaz. Onay işlemleri sunucu tarafından verilen `gui-session`, eşleşen Origin ve CSRF ister. Hub üzerinde panonun kullandığı HTTPS origin değerini tam olarak belirterek `ocx gui pair --origin <dashboard-origin>` komutunu çalıştırın. Tek kullanımlık kodu aynı tarayıcıya girin. Kayıtlı bir anahtarın tam değerini görmek için bu tarayıcıda operatörün eşleştirdiği geçerli bir oturum gerekir.
 
 ## Servis ve Tailscale Serve
 
@@ -37,15 +37,11 @@ ocx config set runtimeRole hub
 ocx config set hostname 100.64.0.10
 ocx config set corsAllowOrigins '["http://localhost:10100"]'
 
-# Yeni bir standalone yapılandırmada `hub` veya `remoteGui` nesnesi yoktur ve
-# `ocx config set` eksik bir üst nesneyi oluşturmaz: iç içe bir yol
-# `config parent path not found: hub` hatasıyla başarısız olur. `runtimeRole`
-# ayarlamak da onu oluşturmaz. Önce her nesneyi oluşturun, sonra alanlarını ayarlayın.
+# Yeni yapılandırmada hub nesnesi bulunmaz. Önce ocx config get hub ile kontrol edin. Nesneyi yalnızca eksikse oluşturun. Zaten varsa alanlarını tek tek değiştirin.
+# Üst nesne eksik olduğunda dönen hata: config parent path not found: hub
 ocx config set hub '{}'
-ocx config set remoteGui '{}'
 ocx config set hub.managementPublicOrigin '"https://hub-name.tailnet-name.ts.net"'
 ocx config set hub.managementIngress '{"enabled":true,"port":10101}'
-ocx config set remoteGui.allowedTailscaleUsers '["operator@example.com"]'
 export OPENCODEX_API_AUTH_TOKEN="$(openssl rand -hex 32)"
 ocx service install
 ```
@@ -54,12 +50,11 @@ Yapılandırma gerçekten boşsa her nesneyi tek çağrıda da yazabilirsiniz:
 
 ```bash
 ocx config set hub '{"managementPublicOrigin":"https://hub-name.tailnet-name.ts.net","managementIngress":{"enabled":true,"port":10101}}'
-ocx config set remoteGui '{"allowedTailscaleUsers":["operator@example.com"]}'
 ```
 
 Bu biçimi yalnızca nesne henüz yokken kullanın. Nesnenin tamamını atamak birleştirmez, **değiştirir**: zaten `hub.managementIngress` içeren bir yapılandırmada yukarıdaki satırı çalıştırmak o girişi sessizce düşürür. Mevcut bir yapılandırmayı uyarlarken üst nesne zaten yerindedir; tek tek alan ayarlayın, iç içe biçim çalışır ve başka hiçbir şeye dokunmaz.
 
-Bir satırın kabul edilip edilmeyeceğini iki ayrıntı belirler. Değer önce JSON olarak ayrıştırılır, olmazsa ham dizgeye düşer; bir URL'nin `'"https://…"'` biçiminde yazılmasının nedeni budur ve nesneler, diziler, mantıksal değerler ve sayılar geçerli JSON olmak zorundadır. Ayrıca `hub` ve `remoteGui` katıdır: yanlış yazılmış bir anahtar da kurala uymayan bir değer de yazma anında `schema_invalid` hatasıyla reddedilir; hiçbiri hiçbir zaman etkili olmayan bir ayara dönüşmez. `managementPublicOrigin` yol, sorgu veya parça içermeyen çıplak bir origin olmalıdır.
+Bir satırın kabul edilip edilmeyeceğini iki ayrıntı belirler. Değer önce JSON olarak ayrıştırılır, olmazsa ham dizgeye düşer; bir URL'nin `'"https://…"'` biçiminde yazılmasının nedeni budur ve nesneler, diziler, mantıksal değerler ve sayılar geçerli JSON olmak zorundadır. Ayrıca `hub` katıdır: yanlış yazılmış bir anahtar da kurala uymayan bir değer de yazma anında `schema_invalid` hatasıyla reddedilir; hiçbiri hiçbir zaman etkili olmayan bir ayara dönüşmez. `managementPublicOrigin` yol, sorgu veya parça içermeyen çıplak bir origin olmalıdır.
 
 systemd/launchd korumalı `service-api-token` dosyasını okur; plist veya unit içine gerçek sır yazılmaz.
 
@@ -70,7 +65,7 @@ tailscale serve --bg --https=443 http://127.0.0.1:10101
 tailscale serve status
 ```
 
-`/healthz` yalnızca işlemin yaşadığını gösterir. `/readyz`, kimlik doğrulamalı `GET /v1/catalog` ve gerçek bir model yanıtını da doğrulayın. Kendi TLS proxy'niz için `tailscale cert hub-name.tailnet-name.ts.net` kullanın ve yalnızca `127.0.0.1:10101` hedefine yönlendirin. `Tailscale-User-*` başlıkları uydurmayın; güvenilir kimlik yoksa tek kullanımlık eşleştirme kullanın.
+`/healthz` yalnızca işlemin yaşadığını gösterir. `/readyz`, kimlik doğrulamalı `GET /v1/catalog` ve gerçek bir model yanıtını da doğrulayın. Kendi TLS proxy'niz için `tailscale cert hub-name.tailnet-name.ts.net` kullanın ve yalnızca `127.0.0.1:10101` hedefine yönlendirin. Hub üzerinde panonun kullandığı HTTPS origin değerini tam olarak belirterek `ocx gui pair --origin <dashboard-origin>` komutunu çalıştırın. Tek kullanımlık kodu aynı tarayıcıya girin.
 
 <a id="giving-the-data-listener-tls"></a>
 

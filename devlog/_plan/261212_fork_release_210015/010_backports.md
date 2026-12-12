@@ -96,3 +96,12 @@ v2.100.15 integration test uses its existing `testHome` path rather than
 dev’s newer `TempHome` helper. These three adjustments are isolated in the
 release compatibility commit. The relay, hub usage, window and layout suites
 passed all 60 tests on this version.
+
+## Dashboard pairing and WebSocket admission
+
+Fork dev PR #58 merged at `7981ff30b8cc9d96903086156b787d29c1dcaefb`.
+2.100.38 carries the remote dashboard pairing change and localized guidance
+by Aleksei Chistiakov (`a54fb7a6c8`, `aceb677a94`, `95bf1fd79b`,
+and the documentation corrections in `29907a0de5`).
+Remote dashboard operators issue an origin-bound pairing code for privileged
+actions. Ordinary admin sign-in and remembered-device access remain available.

@@ -179,16 +179,11 @@ surface bound exactly to `127.0.0.1` for a local Tailscale Serve or operator TLS
 listener serves only packaged GUI/SPA routes, `GET`/`POST /opencodex-session`, and `/api/*`; all data,
 health, readiness, WebSocket, and unknown-static routes receive a JSON 404 before dispatch.
 
-Tailscale identity headers authorize session issuance only when the request arrived on that specific
-listener and the exact login appears in `remoteGui.allowedTailscaleUsers`. The public listener and
-the unauthenticated data-loopback listener always pass `trustedTailscaleIngress: false`, regardless
-of `Host`, `Origin`, `Forwarded`, `X-Forwarded-*`, or `Tailscale-User-*` values. A generic TLS proxy
-cannot establish a Tailscale identity and uses the existing single-use, digest-only, origin-bound
-pairing exchange. Hub pairing through `hub.managementIngress` trusts its actual `requestServer` and ignores forwarded headers. Loopback `Host` retains the observed local origin for `ocx gui` and local CLI management; non-loopback `Host` must match HTTPS `hub.managementPublicOrigin`.
+Remote dashboard sessions use the operator-issued, single-use, origin-bound pairing grant. Tailscale Serve and other HTTPS frontends provide transport. `remoteGui.allowedTailscaleUsers` is retained for configuration compatibility. Pairing attempts share the rate-limit bucket for their kernel-observed peer address. Hub pairing through `hub.managementIngress` trusts its actual `requestServer` and ignores forwarded headers. Loopback `Host` retains the observed local origin for `ocx gui` and local CLI management; non-loopback `Host` must match HTTPS `hub.managementPublicOrigin`.
 That canonical origin governs non-loopback management CORS, session admission and CSRF on the marked management listener. Only that listener's requests carry the mark, and the data-loopback and link listeners never resolve it. The public listener keeps its existing hub behavior: with authentication on, it can still redeem a pairing grant that arrives with the canonical public Host and Origin, as before this change. With authentication off, it rejects that path. Standalone and loopback rules are unchanged, and grants remain single-use and origin-bound.
 
 The server issues a local in-memory session for five minutes or a remote session for twelve hours,
-with 128 live sessions maximum. Stored-key reads require a current pairing or trusted Tailscale-identity session, not automatic loopback issuance or admin tokens. `POST /api/keys/reveal` uses `createManagementSessionControl().canRevealDataKeys` before and after body reception; absent controls deny. Every session is bound to the exact server and browser origins;
+with 128 live sessions maximum. Stored-key reads require a current operator-paired session. `POST /api/keys/reveal` uses `createManagementSessionControl().canRevealDataKeys` before and after body reception; absent controls deny. Every session is bound to the exact server and browser origins;
 state-changing requests additionally require the session CSRF token. A raw admin token remains
 ordinary management authority only and cannot satisfy consent routes. The dashboard never attaches
 its management session to `/v1/*` requests. Only `POST /api/session/logout` tolerates remembered-device User-Agent drift after session-token, Origin, CSRF, cookie, server-origin and current admin-credential checks; ordinary access, currentness and resumption retain the User-Agent binding (`tests/server/persistent-dashboard-admission.test.ts`). Pages containing a session bootstrap are served with

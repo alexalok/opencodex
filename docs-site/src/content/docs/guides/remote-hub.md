@@ -45,9 +45,7 @@ listener, not the management port. Local clients use the configured loopback com
 - A raw management admin token can perform ordinary administration, but it cannot mint a browser
   session or authorize consent-bearing actions such as starring the repository. Those actions
   require a server-issued `gui-session`, matching browser origin, and CSRF token.
-- `Tailscale-User-Login` is trusted only on the separately bound management ingress. The same header
-  on the public listener is ignored. `remoteGui.allowedTailscaleUsers` controls session issuance; it
-  does not create a new general-purpose principal.
+- Pair a remote dashboard through Tailscale Serve or another HTTPS frontend. Run `ocx gui pair --origin <dashboard-origin>` on the hub and enter the code in the browser. Existing `remoteGui.allowedTailscaleUsers` entries can be removed. Reading stored data keys requires a current paired session.
 
 ## Roles and direct data flow
 
@@ -213,15 +211,8 @@ a page you visit can make your browser connect to `127.0.0.1`. The listener ther
 same `Host` and `Origin` checks as an ordinary loopback bind.
 :::
 
-:::caution[Create the `hub` and `remoteGui` objects only when they are absent]
-`ocx config set hub '{…}'` and `ocx config set remoteGui '{…}'` replace the whole object, so on an
-existing installation they silently drop the settings already there. Check first: `ocx config get hub`
-and `ocx config get remoteGui` answer `config path not found` when the object is absent, and print it
-when it exists. Only then is the `'{}'` seed line below safe to run; when the object exists, skip it
-and use the nested `hub.<field>` form, which itself fails with `config parent path not found: hub`
-when a parent is genuinely missing. Setting a nested array or object field such as
-`hub.managementIngress` or `remoteGui.allowedTailscaleUsers` also replaces that field rather than
-merging into it, so read the current value before you overwrite one.
+:::caution[Check existing hub configuration first]
+`ocx config set hub '{}'` replaces the whole object. Run `ocx config get hub` first. Use the initializer only when that command reports `config path not found`. When the object exists, update individual `hub.<field>` values to preserve sibling settings.
 :::
 
 ```bash
@@ -229,15 +220,13 @@ ocx config set runtimeRole hub
 ocx config set hostname 100.64.0.10
 ocx config set corsAllowOrigins '["http://localhost:10100"]'
 
-# A fresh standalone config has no `hub` or `remoteGui` object, and `ocx config set` does not
+# A fresh standalone config has no `hub` object, and `ocx config set` does not
 # create a missing parent: a nested set fails with `config parent path not found: hub`. Setting
-# `runtimeRole` does not create it either. Create each object first, then set its fields.
+# `runtimeRole` does not create it either. Create the object first, then set its fields.
 ocx config set hub '{}'
-ocx config set remoteGui '{}'
 ocx config set hub.managementPublicOrigin '"https://hub-name.tailnet-name.ts.net"'
 ocx config set hub.dataPublicOrigin '"https://hub-name.tailnet-name.ts.net:8443"'
 ocx config set hub.managementIngress '{"enabled":true,"port":10101}'
-ocx config set remoteGui.allowedTailscaleUsers '["operator@example.com"]'
 
 # One port. Remote machines dial 100.64.0.10:10100 with their own key; the hub's own local
 # processes dial 127.0.0.1:10100 with no credential, on that same port.
@@ -249,11 +238,10 @@ ocx service status
 ocx status                # the "Hub:" block summarizes every line above
 ```
 
-On a genuinely empty configuration you can set each object in one call instead:
+On a genuinely empty configuration you can set the hub object in one call instead:
 
 ```bash
 ocx config set hub '{"managementPublicOrigin":"https://hub-name.tailnet-name.ts.net","dataPublicOrigin":"https://hub-name.tailnet-name.ts.net:8443","managementIngress":{"enabled":true,"port":10101}}'
-ocx config set remoteGui '{"allowedTailscaleUsers":["operator@example.com"]}'
 ```
 
 Use that form only when the object does not exist yet, as the `ocx config get` check above decides.
@@ -264,7 +252,7 @@ works and touches nothing else. Setting a nested array or object field replaces 
 
 Two details that decide whether a line is accepted. The value is parsed as JSON first and falls
 back to the raw string, which is why a URL is written as `'"https://…"'`: objects, arrays, booleans
-and numbers must be valid JSON. And `hub` and `remoteGui` are strict, so a mistyped key is rejected
+and numbers must be valid JSON. The `hub` object is strict, so a mistyped key is rejected
 at write time as `schema_invalid: hub.<field>` instead of becoming a setting that never takes
 effect. `managementPublicOrigin` and `dataPublicOrigin` must each be a bare origin with no path,
 query or fragment.
@@ -400,21 +388,17 @@ tailscale serve --bg --https=443 http://127.0.0.1:10101
 tailscale serve status
 ```
 
-Set `hub.managementPublicOrigin` to the exact HTTPS origin shown by Serve. Add the operator's exact
-Tailscale login to `remoteGui.allowedTailscaleUsers`; an empty list means no remote identity can mint
-a session. Verify both directions:
+Set `hub.managementPublicOrigin` to the exact HTTPS origin shown by Serve. Open that origin in the browser and enter the one-time code from `ocx gui pair --origin <dashboard-origin>` on the hub.
 
 ```bash
 # Negative: the loopback-only port must not be reachable through the node's tailnet address.
 curl --fail --connect-timeout 3 http://100.64.0.10:10101/ && echo "unexpected exposure"
 
-# Transport only: an identity-required dashboard may reject curl; verify it in an allowed user's browser.
+# Check HTTPS transport. Verify dashboard access in the paired browser.
 curl --fail --silent --show-error https://hub-name.tailnet-name.ts.net/ >/dev/null
 ```
 
-The positive browser test must use a real signed-in Tailscale session; a bare `curl` may not carry the
-identity headers needed for automatic session issuance. Pairing remains the fallback when the HTTPS
-frontend cannot provide trustworthy Tailscale identity.
+Verify dashboard access in the paired browser.
 
 **Remember this device** works on this management origin: the hub's management listener is the
 trusted ingress, so a dashboard opened at `hub.managementPublicOrigin` can remember a device. A
@@ -511,8 +495,7 @@ tailscale cert hub-name.tailnet-name.ts.net
 ```
 
 Protect the private key, renew it through Tailscale's supported mechanism, and proxy only to
-`127.0.0.1:10101`. A generic TLS proxy does not supply trustworthy Tailscale identity. Do not
-fabricate `Tailscale-User-*` headers; use the single-use, origin-bound pairing flow instead.
+`127.0.0.1:10101`. Use the one-time pairing flow to sign in to the dashboard.
 
 ## Inviting another machine
 
@@ -798,23 +781,21 @@ do not repeat the one-time token initialization.
 
 Configure providers with the dashboard through an operator-owned management frontend, or with
 one-shot CLI commands that share the state volume. The commands below distinguish first-run initialization from later field updates.
-Replace the example origins and identity before enabling them:
+Replace both example origins with the URLs for your hub.
 
-**Fresh volume only:** the seed declares runtimeRole=hub, but has no `hub` or `remoteGui` object. The token bootstrap does not create them. The initial whole-object writes below **replace** those objects: do not run them on a configured volume, where they could erase `hub.managementIngress` or other saved settings. Replace both example origins and the allowed identity first; the CORS origin is the joining machine's local proxy port.
+**Fresh volume only:** the seed declares runtimeRole=hub, but has no `hub` object. The token bootstrap leaves it absent. The initializer below **replaces** the object and can erase `hub.managementIngress` on a configured volume. The CORS origin is the joining machine's local proxy port.
 
 ```bash
 docker compose run --rm hub bun run src/cli/index.ts config set hub '{"managementPublicOrigin":"https://hub-name.tailnet-name.ts.net","dataPublicOrigin":"https://hub-name.tailnet-name.ts.net:8443","managementIngress":{"enabled":true,"port":10101}}'
-docker compose run --rm hub bun run src/cli/index.ts config set remoteGui '{"allowedTailscaleUsers":["operator@example.com"]}'
 docker compose run --rm hub bun run src/cli/index.ts config set corsAllowOrigins '["http://localhost:10100"]'
 docker compose restart hub
 ```
 
-On an already configured volume, inspect the saved objects first and update only the intended fields instead. The nested writes preserve sibling fields; the allowed-user array replaces that array, so include every identity you intend to keep. If an object is absent, use the fresh-volume initializer for that absent object only. For an existing CORS list, retain its current entries and add the joining origin as described under [Inviting another machine](#inviting-another-machine).
+On an already configured volume, inspect the saved objects first and update only the intended fields instead. The nested writes preserve sibling fields. If an object is absent, use the fresh-volume initializer for that absent object only. For an existing CORS list, retain its current entries and add the joining origin as described under [Inviting another machine](#inviting-another-machine).
 
 ```bash
 docker compose run --rm hub bun run src/cli/index.ts config set hub.managementPublicOrigin '"https://hub-name.tailnet-name.ts.net"'
 docker compose run --rm hub bun run src/cli/index.ts config set hub.managementIngress '{"enabled":true,"port":10101}'
-docker compose run --rm hub bun run src/cli/index.ts config set remoteGui.allowedTailscaleUsers '["operator@example.com"]'
 docker compose restart hub
 ```
 

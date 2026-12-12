@@ -124,7 +124,7 @@ if (!ordinary) throw new Error("ordinary fixture session unavailable");
 const grant = createGuiPairingGrant(origin, config, state);
 const exchange = new Request(`${origin}/opencodex-session`, { method: "POST", headers: baseHeaders });
 const paired = consumeGuiPairingGrant(exchange, { grant: grant.grant }, config, state, Date.now(), {
-  ingress: "public", peerAddress: "127.0.0.1", tailscaleUser: null, browserOrigin: origin,
+  ingress: "public", peerAddress: "127.0.0.1", browserOrigin: origin,
 });
 if (!paired || "allowed" in paired) throw new Error("fixture pairing redemption refused");
 expect(paired.issuance).toBe("pairing");

@@ -346,8 +346,7 @@ function startServerWithSpendLedgerOwner(port: number | undefined, deps: StartSe
     if (companionError) throw new Error(companionError);
   }
   const loopbackListenerPort = effectiveLoopbackListenerPort(config, listenPort);
-  // Hub management ingress is a third, management-only listener. Its address is intentionally
-  // fixed: the kernel loopback bind is the trust boundary that permits Tailscale identity headers.
+  // The management listener sits behind the hub's HTTPS frontend. Remote dashboards use pairing.
   const managementIngress = config.runtimeRole === "hub" ? config.hub?.managementIngress : undefined;
   const managementIngressPort = managementIngress?.enabled ? managementIngress.port : null;
 
@@ -806,7 +805,7 @@ function startServerWithSpendLedgerOwner(port: number | undefined, deps: StartSe
   boundPort = actualPort;
   setCorsOrigin(actualPort);
 
-  logProxyEndpoints(actualPort);
+  logProxyEndpoints(actualPort, config);
   if (loopbackServer) {
     // Loud on every start, not once at enable time. An operator who inherits a config, or
     // who forgot, has to be able to see that an unauthenticated surface is live without
