@@ -9,7 +9,10 @@ import { closeRequestHistoryIndex } from "../../src/routing/history/indexer";
 import { resetHardLockSessionProvenanceForTests } from "../../src/server/responses/hard-lock-session-provenance";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
+
+useFixtureInferenceDns(["gateway.example.test"]);
 
 const originalFetch = globalThis.fetch;
 let home: TempHome;
@@ -22,7 +25,7 @@ beforeEach(() => {
   exaStatus = 200;
   globalThis.fetch = (async (input, init) => {
     const request = input instanceof Request ? input : new Request(String(input), init);
-    const url = new URL(request.url);
+    const url = capturedInferenceUrl(input, init);
     hosts.push(url.hostname);
     if (url.hostname === "api.exa.ai") {
       if (exaStatus !== 200) return new Response("exa unavailable", { status: exaStatus });

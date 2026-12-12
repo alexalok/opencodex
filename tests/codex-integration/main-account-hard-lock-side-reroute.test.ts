@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { handleResponses } from "../../src/server/responses";
 import { handleResponsesCompact } from "../../src/server/responses/compact";
@@ -15,6 +16,8 @@ import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
+useFixtureInferenceDns(["gateway.example.test", "other.example.test", "rescue.example.test"]);
+
 const originalFetch = globalThis.fetch;
 let home: TempHome;
 let releaseSpendHome: (() => void) | undefined;
@@ -30,7 +33,7 @@ beforeEach(() => {
   sent = [];
   globalThis.fetch = (async (input, init) => {
     const request = input instanceof Request ? input : new Request(String(input), init);
-    const url = new URL(request.url);
+    const url = capturedInferenceUrl(input, init);
     const body = JSON.parse(typeof init?.body === "string" ? init.body : await request.text()) as Record<string, unknown>;
     sent.push({ host: url.hostname, model: body.model, auth: new Headers(init?.headers ?? request.headers).get("authorization"), body });
     return Response.json({ id: "resp_side_fixture", status: "completed", model: String(body.model ?? ""),

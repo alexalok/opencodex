@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { handleResponses } from "../../src/server/responses";
 import { captureMainQuotaWriter, clearMainAccountInfoCache, observeMainQuotaIdentity } from "../../src/codex/main-account-cache";
@@ -12,6 +13,8 @@ import { deleteAllScopedHealth, setScopedHealth } from "../../src/codex/routing/
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
+
+useFixtureInferenceDns(["gateway.example.test", "other.example.test"]);
 
 const originalFetch = globalThis.fetch;
 let home: TempHome;
@@ -29,7 +32,7 @@ beforeEach(() => {
   globalThis.fetch = (async (input, init) => {
     const request = input instanceof Request ? input : new Request(String(input), init);
     const body = JSON.parse(typeof init?.body === "string" ? init.body : await request.text()) as Record<string, unknown>;
-    sent.push({ host: new URL(request.url).hostname, model: body.model,
+    sent.push({ host: capturedInferenceUrl(input, init).hostname, model: body.model,
       auth: new Headers(init?.headers ?? request.headers).get("authorization"), body: JSON.stringify(body) });
     return Response.json({ id: "resp_side_subagent_fixture", status: "completed", model: String(body.model ?? ""),
       output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "ok" }] }],

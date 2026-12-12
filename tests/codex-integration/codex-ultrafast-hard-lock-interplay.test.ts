@@ -14,8 +14,11 @@ import { handleResponsesCompact } from "../../src/server/responses/compact";
 import { resetHardLockSessionProvenanceForTests } from "../../src/server/responses/hard-lock-session-provenance";
 import type { OcxConfig } from "../../src/types";
 import { bindStoredCodexPoolRoutingForTests } from "../helpers/codex-pool-routing";
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
+
+useFixtureInferenceDns(["gateway.example.test"]);
 
 const originalFetch = globalThis.fetch;
 const principal = { kind: "configured", keyId: "principal-a", source: "dedicated", contextPrincipalId: "principal-a" } as const;
@@ -50,7 +53,7 @@ beforeEach(() => {
   sends = []; rosterGrant = true;
   globalThis.fetch = (async (input, init) => {
     const req = input instanceof Request ? input : new Request(String(input), init);
-    const url = new URL(req.url);
+    const url = capturedInferenceUrl(input, init);
     if (url.pathname.includes("models")) return Response.json({ models: [{ slug: "gpt-5.3", supported_in_api: true, service_tiers: rosterGrant ? [{ id: "ultrafast" }] : [] }] });
     if (url.pathname.includes("usage")) return Response.json({ rate_limit: { primary_window: { used_percent: 10 } } });
     const body = JSON.parse(typeof init?.body === "string" ? init.body : await req.text());

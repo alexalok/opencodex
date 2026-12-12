@@ -11,6 +11,7 @@ import { handleResponses } from "../../src/server/responses";
 import { OPENAI_PROVIDER_TIER_VERSION, type OcxConfig } from "../../src/types";
 import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
 import { BACKGROUND_WORK_TEARDOWN_TIMEOUT_MS, removeTreeAfterBackgroundWork } from "../helpers/remove-tree";
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 
 /**
@@ -23,6 +24,7 @@ import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
  */
 const FIRST = "turn-gate-first.example.test";
 const SECOND = "turn-gate-second.example.test";
+useFixtureInferenceDns([FIRST, SECOND]);
 const originalFetch = globalThis.fetch;
 const TURN = { input: [{ role: "user", content: [{ type: "input_text", text: "ping" }] }] };
 const REQUIRED_TOOL = { tool_choice: "required", tools: [{ type: "function", name: "lookup", parameters: { type: "object" } }] };
@@ -91,7 +93,7 @@ async function runCombo(row: Row, stream: boolean) {
   const sends = { first: 0, second: 0 };
   const keys: Array<string | null> = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
+    const url = capturedInferenceUrl(input, init);
     if (url.hostname === FIRST) {
       sends.first += 1;
       const authorization = new Headers(init?.headers).get("authorization");
@@ -213,7 +215,7 @@ describe("native Messages Combo", () => {
     test(retryable ? "a pre-output rate-limit error frame without a veto hops" : "an HTTP 200 error frame with a body veto stays on the first target", async () => {
       const sends = { first: 0, second: 0 };
       globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-        const host = new URL(input instanceof Request ? input.url : String(input)).hostname;
+        const host = capturedInferenceUrl(input, init).hostname;
         if (host === FIRST) { sends.first += 1; return messagesError(retryable); }
         if (host === SECOND) { sends.second += 1; return messagesSuccess(); }
         return originalFetch(input, init);

@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,6 +16,8 @@ import { clearComboRecallForTests } from "../../src/server/responses/combo-sessi
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { drainAndRemoveFixtureRoots } from "../helpers/fixture-teardown";
+
+useFixtureInferenceDns();
 
 const whamUrl = "https://chatgpt.com/backend-api/wham/usage";
 const mainAccountId = "fallback-fresh-account-a";
@@ -82,8 +85,8 @@ function directConfig(): OcxConfig {
 async function dispatchDirect(wham: () => Response) {
   const sends: string[] = [];
   const reads: (string | null)[] = [];
-  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
-    const url = String(input);
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = capturedInferenceUrl(input, init).href;
     if (url === whamUrl) { reads.push(new Headers(init?.headers).get("authorization")); return wham(); }
     sends.push(url);
     const sent = JSON.parse(String(init?.body ?? "{}"));

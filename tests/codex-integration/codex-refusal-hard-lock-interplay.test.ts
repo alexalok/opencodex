@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,6 +23,8 @@ const MAIN = "interplay-main";
 const POOLS = ["interplay-a", "interplay-b"] as const;
 const mainToken = fakeChatGptJwt({ exp: Math.floor(Date.now() / 1000) + 86400,
   "https://api.openai.com/auth": { chatgpt_account_id: MAIN } });
+useFixtureInferenceDns(["rescue.example.test"]);
+
 const originalFetch = globalThis.fetch;
 let home: string;
 let previousHome: string | undefined;
@@ -76,8 +79,8 @@ function setup(blocked: boolean, refused: readonly string[]): void {
 
 async function dispatch(fallback = false, overrides: Partial<OcxConfig> = {}): Promise<{ response: Response; sends: Array<{ auth: string | null; model: string; host: string }> }> {
   const sends: Array<{ auth: string | null; model: string; host: string }> = [];
-  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
-    const url = new URL(String(input));
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = capturedInferenceUrl(input, init);
     if (!url.pathname.endsWith("/responses")) return new Response(null, { status: 404 });
     const model = JSON.parse(String(init?.body)).model as string;
     sends.push({ auth: new Headers(init?.headers).get("authorization"), model, host: url.host });
