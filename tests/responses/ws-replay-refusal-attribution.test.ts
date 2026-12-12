@@ -62,7 +62,7 @@ async function turn(canonical: boolean, reset: boolean) {
   const handler = createWebsocketHandler({ config, deps: {} } as ServeOptionsContext);
   const frames: Record<string, any>[] = [];
   const ws = { readyState: 1,
-    data: { headers: new Headers({ authorization: "Bearer synthetic-fixture", "thread-id": "ws-refusal-fixture" }) } as WsData,
+    data: { admission: { kind: "loopback", source: "loopback" }, headers: new Headers({ authorization: "Bearer synthetic-fixture", "thread-id": "ws-refusal-fixture" }) } as WsData,
     send: (text: string) => { frames.push(JSON.parse(text)); return 1; },
   } as unknown as ServerWebSocket<WsData>;
   finishClient = async () => {

@@ -3,6 +3,7 @@ import {
   hasValidApiAuth,
   isDataPlaneAdmissionSecret,
   isContextPrincipalCurrent,
+  isResponsesSocketAdmissionCurrent,
   isProxyAdmissionSecret,
   requireResponsesApiAuth,
   resolveApiAuth,
@@ -23,6 +24,8 @@ import { clearKeptSessionsForTests, keepSessionForTests, takeKeptSession } from 
 import { parsed as acpParsed } from "../fixtures/agy-acp/harness";
 import { acpResumeOwner } from "../../src/server/responses/replay-owner";
 import { createWebsocketHandler } from "../../src/server/index/websocket-handler";
+import { captureAdmissionPolicy } from "../../src/server/capture-admission-policy";
+import { NativeSteeringChannel } from "../../src/server/responses/native-steering";
 import { mintConnectionReplayScope, releaseConnectionReplayScope } from "../../src/responses/state/connection-scope";
 import type { OcxConfig } from "../../src/types";
 import { OPENAI_PROVIDER_TIER_VERSION } from "../../src/types";
@@ -375,6 +378,76 @@ describe("resolveDataPlaneAdmissionSecret", () => {
 
   test("a key that only shares a prefix does not match", () => {
     expect(resolveDataPlaneAdmissionSecret("ocx_data_first", remoteConfig())).toBeNull();
+  });
+});
+
+describe("Responses socket frame admission", () => {
+  test("requires an admission and preserves the listener's anonymous loopback decision", () => {
+    const config = loopbackConfig();
+    expect(isResponsesSocketAdmissionCurrent(undefined, config)).toBe(false);
+    expect(isResponsesSocketAdmissionCurrent({ kind: "configured", keyId: "first-key", source: "dedicated" }, config)).toBe(false);
+    const local = resolveResponsesApiAuth(request(), config)!;
+    expect(isResponsesSocketAdmissionCurrent(local, remoteConfig())).toBe(true);
+  });
+
+  test("configured admission follows the current and pending credential through promotion", () => {
+    const config = remoteConfig();
+    const key = config.apiKeys![0]!;
+    const first = resolveDataPlaneAdmissionSecret(key.key, config)!;
+    key.pendingRotation = {
+      id: "rotation", key: "fixture-pending", createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    };
+    const pending = resolveDataPlaneAdmissionSecret(key.pendingRotation.key, config, "bearer")!;
+    expect(isResponsesSocketAdmissionCurrent(first, config)).toBe(true);
+    expect(isResponsesSocketAdmissionCurrent(pending, config)).toBe(true);
+    key.pendingRotation.expiresAt = new Date(0).toISOString();
+    expect(isResponsesSocketAdmissionCurrent(pending, config)).toBe(false);
+    key.key = key.pendingRotation.key;
+    delete key.pendingRotation;
+    expect(isResponsesSocketAdmissionCurrent(first, config)).toBe(false);
+    expect(isResponsesSocketAdmissionCurrent(pending, config)).toBe(true);
+    config.apiKeys = [];
+    expect(isResponsesSocketAdmissionCurrent(pending, config)).toBe(false);
+  });
+
+  test("environment and link admissions retain their own credential precedence", () => {
+    const config = remoteConfig();
+    const key = config.apiKeys![0]!;
+    process.env.OPENCODEX_API_AUTH_TOKEN = key.key;
+    const env = resolveDataPlaneAdmissionSecret(key.key, config)!;
+    const allowed = new Set([key.id]);
+    const linked = resolveDataPlaneAdmissionSecret(key.key, config, "dedicated", { linkIngress: allowed })!;
+    const linkPolicy = { ...config, linkIngress: { allowedKeyIds: allowed } };
+    expect(isResponsesSocketAdmissionCurrent(env, config)).toBe(true);
+    expect(isResponsesSocketAdmissionCurrent(linked, linkPolicy)).toBe(true);
+    expect(isResponsesSocketAdmissionCurrent(env, linkPolicy)).toBe(false);
+    expect(isResponsesSocketAdmissionCurrent(linked, config)).toBe(false);
+    allowed.clear();
+    expect(isResponsesSocketAdmissionCurrent(linked, linkPolicy)).toBe(false);
+    process.env.OPENCODEX_API_AUTH_TOKEN = "fixture-replacement";
+    expect(isResponsesSocketAdmissionCurrent(env, config)).toBe(false);
+  });
+
+  test("native control uses the admission policy captured for its turn", () => {
+    const config = remoteConfig();
+    const key = config.apiKeys![0]!;
+    const admission = resolveDataPlaneAdmissionSecret(key.key, config)!;
+    const data: WsData = {
+      admission,
+      nativeControl: new NativeSteeringChannel({ model: "fixture" }),
+      nativeControlPolicy: captureAdmissionPolicy(config, admission),
+    };
+    const handler = createWebsocketHandler({ config, deps: {} } as Parameters<typeof createWebsocketHandler>[0]);
+    const closed: number[] = [];
+    const socket = { data, close(code: number) { closed.push(code); } } as Parameters<typeof handler.message>[0];
+    const ack = JSON.stringify({ type: "response.processed" });
+    handler.message(socket, ack);
+    expect(closed).toEqual([]);
+    key.allowedModels = ["fixture-approved"];
+    handler.message(socket, ack);
+    expect(closed).toEqual([1008]);
+    expect(data.admission).toBeUndefined();
   });
 });
 

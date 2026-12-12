@@ -64,7 +64,7 @@ for (const ingress of ["wrapper", "websocket"] as const) test(`policy replay kee
     const admission = resolveDataPlaneAdmissionSecret(headers.get("x-opencodex-api-key")!, config, "x-api-key")!;
     return handleChatCompletions(new Request(String(input), init), config, { model: "", provider: "" }, { requestId: "r4-policy", start: Date.now(), admission });
   }) as typeof fetch;
-  const admission = { kind: "configured", keyId: "laptop", source: "bearer" } as const;
+  const admission = resolveDataPlaneAdmissionSecret(config.apiKeys![1]!.key, config, "bearer")!;
   try {
     if (ingress === "websocket") {
       const handler = createWebsocketHandler({ config, deps: {} } as Parameters<typeof createWebsocketHandler>[0]);

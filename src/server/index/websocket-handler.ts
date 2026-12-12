@@ -79,6 +79,7 @@ import {
   resolveApiAuth,
   resolveResponsesApiAuth,
   isContextPrincipalCurrent,
+  isResponsesSocketAdmissionCurrent,
   type RequestPolicyView,
   withCors,
   withManagementCors,
@@ -201,6 +202,16 @@ export function createWebsocketHandler(
           return;
         }
         if (ws.data.responsesActivity?.closing) return;
+        const wsAdmission = ws.data.admission;
+        const policy = ws.data.link ? ctx.linkPolicy() : config;
+        if (!isResponsesSocketAdmissionCurrent(wsAdmission, policy)
+          || (ws.data.nativeControl && wsAdmission.kind === "configured"
+            && !Bun.deepEquals(ws.data.nativeControlPolicy, captureAdmissionPolicy(config, wsAdmission), true))) {
+          ws.data.admission = undefined;
+          ws.data.cancel?.();
+          ws.close(1008, "authorization changed");
+          return;
+        }
         ws.data.responsesActivity?.touch();
         const rawBytes = typeof raw === "string" ? Buffer.byteLength(raw) : raw.byteLength;
         if (rawBytes > MAX_WS_FRAME_BYTES) {
@@ -283,6 +294,7 @@ export function createWebsocketHandler(
         ws.data.cancel?.();
         // A superseded turn must not keep ownership during warmup or refusal.
         ws.data.nativeControl = undefined;
+        ws.data.nativeControlPolicy = undefined;
         ws.data.nativeSteeringUnavailable = nativeSteeringUnavailableReason(frame, config.codexNativeSteering);
         const turnId = (ws.data.turnId ?? 0) + 1;
         ws.data.turnId = turnId;
@@ -324,7 +336,7 @@ export function createWebsocketHandler(
         const previousModel = ws.data.lastModel;
         ws.data.hasDispatchedTurn = true;
         if (typeof frame.model === "string") ws.data.lastModel = frame.model;
-        const advisorAdmissionPolicy = captureAdmissionPolicy(config, ws.data.admission);
+        const advisorAdmissionPolicy = captureAdmissionPolicy(config, wsAdmission);
         const finishActivity = ws.data.responsesActivity?.beginTurn(frame.input);
         const payload: Record<string, unknown> = { ...frame };
         delete payload.type;
@@ -333,16 +345,11 @@ export function createWebsocketHandler(
         void runWithRequestPeer(ws.data.peerLocal === true ? LOCAL_PEER : undefined, () => runTurnStateCallerScope(async () => {
           const start = Date.now();
           const requestId = nextRequestLogId(start);
-          // Resolved once at the handshake — a frame has no request headers left
-          // to re-resolve from. Optional on WsData like every other member, so
-          // narrow rather than assume: an unattributed frame is preferable to a
-          // fabricated attribution.
-          const wsAdmission = ws.data.admission;
           const logCtx: RequestLogContext = {
             model: "unknown",
             provider: "unknown",
             ...(requestMetricsRecorder ? { requestMetricsRecorder } : {}),
-            ...(wsAdmission ? admissionFields(wsAdmission) : {}),
+            ...admissionFields(wsAdmission),
             client: ws.data.client ?? "unknown",
             inboundProtocol: "responses",
           };
@@ -383,6 +390,7 @@ export function createWebsocketHandler(
             }
             if (workflow?.admitted) turnAdmissionLease.attach(workflow.lease);
             ws.data.nativeControl = nativeControl;
+            ws.data.nativeControlPolicy = nativeControl && advisorAdmissionPolicy;
             let terminalRecorder: ((status: ResponsesTerminalStatus, httpStatusOverride?: number) => void) | undefined;
             const retainedPrincipal = ws.data.replayPrincipal;
             const replayPrincipal = retainedPrincipal && (isContextPrincipalCurrent(retainedPrincipal.clientPrincipalId, config)
@@ -396,7 +404,7 @@ export function createWebsocketHandler(
             }
             const response = await handleResponses(req, config, logCtx, {
               advisorAdmissionPolicy,
-              ...(wsAdmission ? { admission: wsAdmission } : {}),
+              admission: wsAdmission,
               // Keep an empty holder after revocation: a different forwarded bearer
               // must not become this connection's retained replay owner.
               ...(replayPrincipal ? { replayPrincipal } : {}),
@@ -491,7 +499,10 @@ export function createWebsocketHandler(
           } finally {
             finishActivity?.();
             turnAdmissionLease.release();
-            if (ws.data.nativeControl === nativeControl) ws.data.nativeControl = undefined;
+            if (ws.data.nativeControl === nativeControl) {
+              ws.data.nativeControl = undefined;
+              ws.data.nativeControlPolicy = undefined;
+            }
             if (!logged && turnAbort.signal.aborted) finalizeLog(499);
             ws.data.linkTurnEnded?.(turnId);
             if (ws.data.cancel === cancelTurn) ws.data.cancel = undefined;

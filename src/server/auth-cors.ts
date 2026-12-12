@@ -558,6 +558,26 @@ export function contextPrincipalIdOf(admission: DataPlaneAdmission | undefined):
   return admission && "contextPrincipalId" in admission ? admission.contextPrincipalId : undefined;
 }
 
+/** Revalidate the credential that admitted a Responses socket against its listener's current policy. */
+export function isResponsesSocketAdmissionCurrent(
+  admission: DataPlaneAdmission | undefined,
+  policy: Pick<RequestPolicyView, "apiKeys" | "linkIngress">,
+): admission is DataPlaneAdmission {
+  if (!admission) return false;
+  if (admission.kind === "loopback") return true;
+  const principal = admission.contextPrincipalId;
+  if (!principal) return false;
+  const matches = (credential: string | undefined): boolean => {
+    if (!credential) return false;
+    const current = resolveDataPlaneAdmissionSecret(credential, policy, admission.source, {
+      linkIngress: policy.linkIngress?.allowedKeyIds,
+    });
+    return contextPrincipalIdOf(current ?? undefined) === principal;
+  };
+  if (admission.kind === "environment") return matches(configuredApiAuthToken());
+  return (policy.apiKeys ?? []).some(key => key.id === admission.keyId && (matches(key.key) || matches(key.pendingRotation?.key)));
+}
+
 /**
  * Recheck a content-free loopback identity after its local-only header was discarded.
  * This only revokes retained replay identity; it never grants data-plane admission.

@@ -561,8 +561,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
           : Response.json({ error: "Remote Workspace WebSocket upgrade failed." }, { status: 426 });
       }
 
-      // Responses WebSocket (phase 120.2). Codex upgrades the same /v1/responses path; auth is
-      // handshake-time only, so capture inbound headers and thread them into the pipeline.
+      // Capture the upgrade's admission identity separately from headers used to build turns.
       if (url.pathname === "/v1/responses" && req.headers.get("upgrade")?.toLowerCase() === "websocket") {
         if (isDraining()) {
           return drainingResponse(req, policy);

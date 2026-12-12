@@ -43,16 +43,11 @@ export interface WsData {
   client?: UsageClient;
   responsesActivity?: CodexWebSocketActivity;
   nativeControl?: NativeResponseControl;
+  nativeControlPolicy?: HandleResponsesOptions["advisorAdmissionPolicy"];
   /** Content-free per-turn explanation; never a model capability assertion. */
   nativeSteeringUnavailable?: string;
   headers?: Headers; // base inbound forward headers only; per-turn auth refresh injects current pool tokens
-  /**
-   * Resolved once at the handshake. Auth is handshake-time only on this path, so
-   * the per-frame log contexts have no request headers left to re-resolve from.
-   * Optional like every other member here: a socket object can exist before the
-   * handshake fills it, and an unattributed frame is preferable to a fabricated
-   * attribution.
-   */
+  /** Handshake admission identity. Responses frames require a current admission. */
   admission?: DataPlaneAdmission;
   /** Local-only loopback replay identity; revalidated each turn without retaining its secret. */
   replayPrincipal?: HandleResponsesOptions["replayPrincipal"];
@@ -177,8 +172,6 @@ export function buildResponsesWsData(
   const ownThread = headers.get("thread-id")?.trim();
   const owner = handshakePrincipal ? { principal: handshakePrincipal }
     : admission.kind === "loopback" && replayScope ? { loopbackScope: replayScope } : undefined;
-  // Auth is handshake-time only on this path: the per-frame contexts have no
-  // request headers left to re-resolve from, so the decision rides along here.
   return {
     headers,
     admission,
