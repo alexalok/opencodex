@@ -41,3 +41,4 @@ are already supplied by upstream.
 | --- | --- | --- | --- |
 | 2.100.28 | Bind publication to the approved tag and source, and use locked desktop tooling | #46, da9387e4885e196efd85915a25b3f57d0e15daab | Aleksei Chistiakov |
 | — | Enforce the caller's version pin and consistent pagination of qualifying runs for the same publication controls | #47, cf3e7693ede0500a1613444c71a63c8181995180 | Aleksei Chistiakov |
+| — | Record dev-first backport and cumulative scan policy | #49, 473e15d6a645fd50e21f2954424f36b6475dfb98 | Aleksei Chistiakov |
