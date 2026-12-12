@@ -43,7 +43,7 @@ afterEach(() => {
   clearKeyCooldowns();
 });
 
-useFixtureInferenceDns(["llmapi.blsc.cn", "passthrough.test"]);
+useFixtureInferenceDns(["llmapi.blsc.cn", "passthrough.test", "aiplatform.googleapis.com", "api.exa.ai"]);
 
 const okChatCompletion = JSON.stringify({
   id: "chatcmpl-ratelimit",
@@ -417,8 +417,8 @@ describe("Vertex Retry-After across retry layers", () => {
     const sends: number[] = [];
     let searches = 0;
     const unexpected: string[] = [];
-    globalThis.fetch = (async (input) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
+    globalThis.fetch = (async (input, init) => {
+      const url = capturedInferenceUrl(input, init);
       if (afterSearch && url.href === "https://api.exa.ai/search") {
         searches += 1;
         return Response.json({ results: [{ title: "Fixture source", url: "https://example.invalid/source", text: "Fixture result" }] });
