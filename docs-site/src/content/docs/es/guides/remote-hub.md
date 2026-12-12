@@ -508,7 +508,7 @@ Utiliza un firewall y un frontend TLS /tailnet autenticado antes de exponer el p
 
 Configure los proveedores con el panel de control a través de un frontend de administración propiedad del operador o con comandos CLI de un solo disparo que comparten el volumen de estado. Los siguientes comandos distinguen la inicialización de una instalación nueva de las actualizaciones posteriores de campos. Sustituye los dos orígenes del ejemplo antes de habilitarlos:
 
-**Solo para un volumen nuevo:** la configuración inicial declara `runtimeRole=hub` y no incluye el objeto `hub`. La inicialización del token tampoco lo crea. El comando siguiente reemplaza el objeto entero. Usa ambos orígenes de tu hub. El origen CORS usa el puerto del proxy local del equipo que se conectará.
+**Solo para un volumen nuevo:** la configuración inicial declara `runtimeRole=hub` y no incluye el objeto `hub`. La inicialización del token tampoco lo crea. El comando siguiente **reemplaza** el objeto entero. En un volumen ya configurado puede borrar `hub.managementIngress` y otros ajustes guardados. Usa ambos orígenes de tu hub. El origen CORS usa el puerto del proxy local del equipo que se conectará.
 
 ```bash
 docker compose run --rm hub bun run src/cli/index.ts config set hub '{"managementPublicOrigin":"https://hub-name.tailnet-name.ts.net","dataPublicOrigin":"https://hub-name.tailnet-name.ts.net:8443","managementIngress":{"enabled":true,"port":10101}}'
