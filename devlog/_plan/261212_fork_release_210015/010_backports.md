@@ -91,4 +91,8 @@ effective reviewer settings. The combined dev patch applied unchanged.
 Chistiakov (`fd3943e8d2`, original `739698d010`). Linked historical views
 select the requested client surface within the admitting key’s usage. The
 backport passes scoped dependencies through the v2.100.15 dispatcher signature
-and places the same contract in its shorter usage-attribution guide.
+and places the same contract in its shorter usage-attribution guide. The
+v2.100.15 integration test uses its existing `testHome` path rather than
+dev’s newer `TempHome` helper. These three adjustments are isolated in the
+release compatibility commit. The relay, hub usage, window and layout suites
+passed all 60 tests on this version.
