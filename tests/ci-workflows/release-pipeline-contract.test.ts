@@ -223,17 +223,20 @@ describe("release pipeline contract", () => {
               elif [ -f "$RUNNER_TEMP/uploaded" ]; then printf '%s\n' "$FINAL_INFO";
               else printf '%s\n' "$INITIAL_INFO"; fi ;;
             release:upload) : > "$RUNNER_TEMP/uploaded" ;;
+            api:repos/alexalok/opencodex/git/ref/tags/v2.1.0) printf '%s\n' "$TAG_COMMIT" ;;
             release:edit) : ;;
             *) return 92 ;;
           esac
         }
       `;
       const calls = join(root, "calls");
-      const execute = (finalInfo: string) => {
+      const sourceSha = "a".repeat(40);
+      const execute = (finalInfo: string, tagCommit = sourceSha) => {
         writeFileSync(calls, "");
         const marker = join(root, "uploaded"); if (existsSync(marker)) unlinkSync(marker);
         const result = Bun.spawnSync(["bash", "-e", "-c", mock + attach!], { cwd: root, env: {
           PATH: process.env.PATH ?? "/usr/bin:/bin", RELEASE_VERSION: "2.1.0", RUNNER_TEMP: root, CALLS: calls,
+          GITHUB_REPOSITORY: "alexalok/opencodex", SOURCE_SHA: sourceSha, TAG_COMMIT: tagCommit,
           INITIAL_INFO: remote(["existing.zip"]), FINAL_INFO: finalInfo,
         }, stdout: "pipe", stderr: "pipe" });
         return { result, calls: readFileSync(calls, "utf8") };
@@ -243,6 +246,11 @@ describe("release pipeline contract", () => {
       expect(valid.calls).toContain("release upload v2.1.0 dist/release/missing.zip\n");
       expect(valid.calls).not.toContain("release upload v2.1.0 dist/release/existing.zip");
       expect(valid.calls).toContain("release edit v2.1.0 --draft=false");
+      for (const tagCommit of ["", "b".repeat(40)]) {
+        const moved = execute(remote(["existing.zip", "missing.zip"]), tagCommit);
+        expect(moved.result.exitCode).not.toBe(0);
+        expect(moved.calls).not.toContain("release edit");
+      }
       const changed = execute(remote(["existing.zip", "missing.zip"], true));
       expect(changed.result.exitCode).not.toBe(0);
       expect(changed.calls).not.toContain("release edit");

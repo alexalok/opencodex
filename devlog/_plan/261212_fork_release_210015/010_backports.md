@@ -34,3 +34,9 @@ workflow and macOS opt-out from #19, #25, #27, #28, #30, #32, and #34. Layout,
 fixtures, and docs come from the same integration as their runtime changes.
 Headless Pool account listing, Fable 5.2 identity, and browser session persistence
 are already supplied by upstream.
+
+## Release qualification and security
+
+| Patch | Behavior | Merged dev source | Author |
+| --- | --- | --- | --- |
+| 2.100.28 | Bind publication to the approved tag and source, and use locked desktop tooling | #46, da9387e4885e196efd85915a25b3f57d0e15daab | Aleksei Chistiakov |
