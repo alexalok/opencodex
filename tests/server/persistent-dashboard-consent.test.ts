@@ -163,7 +163,7 @@ function pairLocalDashboard() {
   exchange.headers.delete("X-OpenCodex-API-Key");
   const session = consumeGuiPairingGrant(exchange,
     { grant: issued.grant }, config, state, Date.now(), {
-      ingress: "public", peerAddress: "127.0.0.1", tailscaleUser: null, browserOrigin: ORIGIN,
+      ingress: "public", peerAddress: "127.0.0.1", browserOrigin: ORIGIN,
     });
   if (!session || "allowed" in session) throw new Error("fixture pairing redemption refused");
   expect(session.issuance).toBe("pairing");

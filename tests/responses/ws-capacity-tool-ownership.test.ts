@@ -104,7 +104,7 @@ function client(settings = config()): Client {
   const closed: number[] = [];
   let state = 1;
   const ws = {
-    data: { admissionLease: lease!, headers: new Headers({ "thread-id": `tool-ownership-${clients.length}` }) } as WsData,
+    data: { admission: { kind: "loopback", source: "loopback" }, admissionLease: lease!, headers: new Headers({ "thread-id": `tool-ownership-${clients.length}` }) } as WsData,
     get readyState() { return state; },
     getBufferedAmount: () => 0,
     send(text: string) { sent.push(JSON.parse(text)); return 1; },

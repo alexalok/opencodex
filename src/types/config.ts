@@ -500,7 +500,7 @@ export interface OcxHubConfig {
 }
 
 export interface OcxRemoteGuiConfig {
-  /** Exact Tailscale login identities permitted to receive an automatic remote GUI session. */
+  /** Retained for configuration compatibility. Use operator pairing for remote dashboard access. */
   allowedTailscaleUsers?: string[];
   /**
    * Retired. Once permitted a one-time pairing exchange over non-loopback plaintext HTTP.

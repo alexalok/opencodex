@@ -38,7 +38,7 @@ El administrador token debe diferir de cada credencial del plano de datos. Start
 
 En un enlace de loopback, el cuadro de mandos puede recibir una credencial `ocx_session_*` de corta duración. Cada sesión dura cinco minutos y está vinculada al origen exacto del panel de control. Las solicitudes seguras deben coincidir con ese origen. Los métodos inseguros también requieren el navegador `Origin` y el token CSRF de la sesión.
 
-Cuando se requiere autenticación de plano de datos, que incluye enlaces remotos, la secuencia de arranque de bucle de retorno no acuña una sesión. Un panel de control remoto obtiene una sesión de 12 horas solo a través de una identidad Tailscale de confianza (`remoteGui.allowedTailscaleUsers` en la entrada de administración Tailscale) o una concesión de emparejamiento de un solo uso; cada solicitud autorizada la extiende. De lo contrario, un operador remoto se autentica con el token de administración sin procesar y el panel de control lo solicita nuevamente después de una recarga porque la sesión solo vive en la memoria de la página. Véase [Hub remoto](/es/guides/remote-hub/).
+Cuando se exige autenticación del plano de datos, el dashboard no recibe una sesión local automática. En el hub, ejecuta `ocx gui pair --origin <dashboard-origin>` para el origen HTTPS exacto del dashboard. Introduce el código de un solo uso en ese navegador. La sesión remota dura 12 horas y cada solicitud autorizada renueva el plazo. El token de administración permite las operaciones de gestión ordinarias. Véase [Hub remoto](/es/guides/remote-hub/).
 
 <a id="common-errors"></a>
 
@@ -227,7 +227,7 @@ Las instantáneas de sesión incluyen `resumable`. Se vuelve cierto sólo despu�
 
 Cada combo de GET incluye una cadena `revision`. Envíala como `ifRevision` opcional en el nivel superior de PUT para proteger una edición o cambio de nombre; si el origen cambió o fue eliminado, o si el destino del cambio de nombre ya existe, responde HTTP 409 con el código `combo_revision_conflict` sin guardar. Una respuesta PUT correcta incluye la nueva `revision` en `combo`. Si se omite `ifRevision`, el guardado sigue siendo incondicional. Envía en su lugar `ifAbsent: true` para crear un combo solo si no existe ninguno con ese `id`; si ya existe, responde el mismo 409 sin guardar. `ifAbsent` no se puede combinar con `ifRevision` ni con `renameFrom`.
 
-Las tres operaciones de sugerencias (`GET /api/combo-suggestions`, `PUT /api/combo-suggestions` y `POST /api/combo-suggestions/save`) requieren una sesión de panel iniciada mediante el acceso local, una identidad de Tailscale verificada o el emparejamiento. Las credenciales de administrador y las sesiones recordadas reciben un 403.
+Las tres operaciones de sugerencias (`GET /api/combo-suggestions`, `PUT /api/combo-suggestions` y `POST /api/combo-suggestions/save`) requieren una sesión de panel iniciada mediante el acceso local o el emparejamiento por el operador. Las credenciales de administrador y las sesiones recordadas reciben un 403.
 
 Consulte [Combos](/es/guides/combos/) para conocer las estrategias de destino, los tiempos de reutilización, los alias y los fallos de enrutamiento.
 

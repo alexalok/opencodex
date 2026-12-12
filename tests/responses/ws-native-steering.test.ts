@@ -59,12 +59,12 @@ const waitFor = async (condition: () => boolean) => {
   for (let i = 0; i < 1000; i++) { if (condition()) return; await Bun.sleep(1); }
   throw new Error("fixture condition timed out");
 };
-function downstream(fields: Frame = {}, settings = config(), credential = "test", admission?: DataPlaneAdmission) {
+function downstream(fields: Frame = {}, settings = config(), credential = "test", admission: DataPlaneAdmission = { kind: "loopback", source: "loopback" }) {
   releaseSpendHome ??= acquireOwnedSpendHome();
   const handler = createWebsocketHandler({ config: settings, deps: {} } as ServeOptionsContext);
   const sent: Frame[] = [];
   const ws = { readyState: 1, data: { headers: new Headers({ authorization: `Bearer ${credential}`, "thread-id": `fixture-${credential}`, session_id: `fixture-${credential}` }),
-    ...(admission ? { admission } : {}),
+    admission,
   } as WsData,
     send: (text: string) => { sent.push(JSON.parse(text)); return 1; }, close() { handler.close(ws); },
   } as unknown as ServerWebSocket<WsData>;
@@ -301,7 +301,7 @@ test("native controls obey configured inbound and reconstructed outbound body li
   settings.maxInboundBodyBytes = 1024 * 1024;
   const handler = createWebsocketHandler({ config: settings, deps: {} } as ServeOptionsContext);
   const sent: Frame[] = [];
-  const ws = { readyState: 1, data: { nativeControl: {} }, send: (text: string) => sent.push(JSON.parse(text)) } as unknown as ServerWebSocket<WsData>;
+  const ws = { readyState: 1, data: { admission: { kind: "loopback", source: "loopback" }, nativeControl: {} }, send: (text: string) => sent.push(JSON.parse(text)) } as unknown as ServerWebSocket<WsData>;
   handler.message(ws, JSON.stringify({ type: "response.steer", previous_response_id: "r", input: "x".repeat(1024 * 1024) }));
   expect(sent.at(-1)?.error.code).toBe("inbound_body_too_large");
 

@@ -436,7 +436,7 @@ In **Connect → API Keys**, every row of the key table has its own delete butto
 
 **Codex → Codex CLI** checks and updates the Codex CLI installation OpenCodex uses, separately from OpenCodex's own updates; it never touches the Codex desktop app. **Check for update** is read-only: it shows who installed the CLI, whether OpenCodex manages it, the installed and available versions, running Codex sessions, and why an update is refused (for example a version-manager install, an active session, or already current). An update is offered only for an applicable plan, and **Update Codex CLI** stays disabled until you tick the confirmation that only this installation changes. The dashboard applies exactly the plan on screen, then follows the job to its result (updated, not updated, refused, or unclear). An unclear result is never retried or rolled back; check the installation yourself. Running **Check for update** again discards the previous plan and confirmation. A dashboard connected to a Remote Hub shows a notice instead, because the update must run on the computer that owns the installation.
 
-The apply route requires a current explicitly paired browser session on trusted loopback ingress, matching Origin and CSRF headers, and `confirmed: true`. Automatic local sign-in, a remembered admin session, an admin token or Tailscale sign-in alone cannot authorize this action; when apply is refused for that reason the tab shows the local pairing form and the equivalent `ocx system codex-cli-update apply` command.
+The apply route requires a current explicitly paired browser session on trusted loopback ingress, matching Origin and CSRF headers, and `confirmed: true`. Automatic local sign-in, a remembered admin session, or an admin token cannot authorize this action; when apply is refused for that reason the tab shows the local pairing form and the equivalent `ocx system codex-cli-update apply` command.
 
 For standalone local pairing, open the dashboard at its configured literal `http://127.0.0.1:<port>` or `http://[::1]:<port>` origin. Use the existing local pairing form in **Connect → API Keys** or Remote Link setup: run the displayed `ocx gui pair --origin "<browser-origin>"` command locally, then redeem its one-time code in that form. Pairing does not apply an update; a subsequent confirmed API request is still required. A server configured with hostname `localhost`, a wildcard bind, or a connected-client role cannot issue this local pairing authority. Remote pairing does not remove the apply route's trusted-loopback requirement.
 
@@ -444,8 +444,7 @@ Without an eligible HTTP pairing path, use `ocx system codex-cli-update plan` fo
 
 ### Reading an existing API key
 
-Showing a stored key's full value requires a dashboard session established by explicit pairing or
-trusted Tailscale identity. An automatic local dashboard session can still show the masked key list,
+Showing a stored key's full value requires a dashboard session established by explicit pairing. An automatic local dashboard session can still show the masked key list,
 but cannot reveal existing values; a raw admin token cannot call this session-only action either.
 Use the existing [dashboard pairing flow](/guides/remote-hub/#pairing-this-browser-with-a-hub) to establish an
 operator-authorized session before requesting a stored value; a refused reveal states the requirement
@@ -456,7 +455,7 @@ check the server's bind: reopen `http://127.0.0.1:<port>` for a `127.0.0.1` bind
 `http://[::1]:<port>` for a `::1` bind, then pair there. A server configured with hostname
 `localhost` has no eligible local pairing origin. The dashboard cannot infer the configured
 bind from an alias URL, so it shows the generic denial without suggesting a replacement URL.
-Use the existing remote-hub pairing flow or trusted Tailscale sign-in where available.
+Use the remote-hub pairing flow.
 Pair again if the authorized session expires or is revoked. Ordinary dashboard sign-in,
 key creation, rotation, and deletion are unchanged.
 
