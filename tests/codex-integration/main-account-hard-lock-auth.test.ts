@@ -49,6 +49,10 @@ import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { helperPath, repoRoot } from "../helpers/repo-root";
 import { INTERNAL_DEADLINE_MS, SPAWN_BUDGET_MS } from "../helpers/test-budget";
 
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns(["api.openai.com", "chatgpt.com"]);
+
 const MAIN = mainAccount.MAIN_CODEX_ACCOUNT_ID;
 const accountId = "hard-lock-main-fixture";
 let home: string;
@@ -637,7 +641,7 @@ describe("main quota policy at native admission", () => {
     };
     cfg.providers.independent = {
       adapter: "openai-responses", authMode: "key",
-      baseUrl: "https://independent.example.test/v1", apiKey: "independent-fixture-key",
+      baseUrl: "https://independent.example/v1", apiKey: "independent-fixture-key",
     };
     observeMainQuotaCredential(bearer(), accountId);
     quota(99);
@@ -646,7 +650,7 @@ describe("main quota policy at native admission", () => {
       input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1],
     ) => {
       const request = input instanceof Request ? input : new Request(input, init);
-      sends.push({ url: request.url, authorization: request.headers.get("authorization") });
+      sends.push({ url: capturedInferenceUrl(request).href, authorization: request.headers.get("authorization") });
       return Response.json({
         id: "resp_policy_transport", object: "response", status: "completed", created_at: 1,
         model: "fixture-model", output: [], usage: { input_tokens: 1, output_tokens: 0, total_tokens: 1 },
@@ -669,7 +673,7 @@ describe("main quota policy at native admission", () => {
     expect(keyed.status).toBe(200);
     expect(await keyed.json()).toMatchObject({ id: "resp_policy_transport", status: "completed" });
     expect(sends).toEqual([{
-      url: "https://independent.example.test/v1/responses",
+      url: "https://independent.example/v1/responses",
       authorization: "Bearer independent-fixture-key",
     }]);
     expect(getMainPolicyQuota()?.shortPercent).toBe(99);
@@ -689,7 +693,7 @@ describe("main quota policy at native admission", () => {
       input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1],
     ) => {
       const request = input instanceof Request ? input : new Request(input, init);
-      sends.push({ url: request.url, authorization: request.headers.get("authorization") });
+      sends.push({ url: capturedInferenceUrl(request).href, authorization: request.headers.get("authorization") });
       return Response.json({ id: "cmp_policy_transport", object: "response.compaction", output: [] });
     }, { preconnect() {} }));
     takeSpendHome();

@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { describe, expect, spyOn, test } from "bun:test";
 import {
   filterRequestLogs,
@@ -51,6 +52,7 @@ async function* replayAdapterEvents(events: AdapterEvent[]): AsyncGenerator<Adap
 }
 
 describe("request log metadata", () => {
+  useFixtureInferenceDns();
   test("Claude evidence is normalized before direct ring ingress and cannot be mutated afterwards", () => {
     const previousHome = process.env.OPENCODEX_HOME;
     const home = mkdtempSync(join(tmpdir(), "ocx-claude-log-"));

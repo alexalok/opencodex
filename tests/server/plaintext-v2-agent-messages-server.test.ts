@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { warnPlaintextV2AgentMessagesStartup } from "../../src/server";
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
@@ -17,6 +18,8 @@ import { handleOwnedResponses as handleResponses, expandOwnedResponseInput as ex
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["chatgpt.com"]);
 
 const originalFetch = globalThis.fetch;
 const originalWebSocket = globalThis.WebSocket;
@@ -178,7 +181,7 @@ describe("plaintext v2 agent messages at the Responses server boundary", () => {
     const cfg = { ...config(false), multiAgentMode: "v2" as OcxConfig["multiAgentMode"] };
     const sentBodies: Array<Record<string, any>> = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
+      const url = capturedInferenceUrl(input, init);
       if (url.origin !== "https://chatgpt.com" || !url.pathname.endsWith("/responses")) {
         throw new Error("Unexpected destination in compiler-scope fixture");
       }

@@ -685,9 +685,8 @@ Codex reads `auto_review_model_override` from the catalog row of the current tur
 choose the model that reviews approval requests. The root `auto_review_model` setting in
 `$CODEX_HOME/config.toml` supplies Codex's fallback. The dashboard's global **Auto-review override**
 in Model settings stores `autoReviewOverride` in `~/.opencodex/config.json` and takes precedence
-over that fallback; the provider-scoped fields below still win on their own rows. The global setting
-must be enabled and name a model. An enabled setting with no model stays unapplied and leaves the
-Codex fallback in effect. A catalog refresh is a separate state: after a save it can stay pending,
+over that fallback; the provider-scoped fields below still win on their own rows. The model override
+must be enabled and name a model. With no model selected, Codex’s fallback remains in effect. A catalog refresh is a separate state: after a save it can stay pending,
 and the Models page reports it so you can retry with `ocx sync`. CLI users can read the setting with
 `ocx models auto-review status` or change it with
 `ocx models auto-review set <model|-> [--enabled <on|off>]`; use `-` to clear the model. CLI output

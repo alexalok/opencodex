@@ -1,3 +1,4 @@
+import { registryPackageManifest } from "../helpers/registry-package-manifest";
 import { expect, test } from "bun:test";
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -129,8 +130,7 @@ test.skipIf(process.platform !== "linux")("an npm install plans and applies a pi
     for (const path of [root, join(root, "bin"), join(root, "lib")]) chmodSync(path, 0o755);
     cpSync(repoPath("src"), join(pkg, "src"), { recursive: true });
     cpSync(repoPath("bin"), join(pkg, "bin"), { recursive: true });
-    const manifest = JSON.parse(readFileSync(repoPath("package.json"), "utf8")); manifest.version = "2.0.0";
-    writeFileSync(join(pkg, "package.json"), JSON.stringify(manifest));
+    writeFileSync(join(pkg, "package.json"), registryPackageManifest("2.0.0"));
     symlinkSync(repoPath("node_modules"), join(pkg, "node_modules"));
     writeFileSync(join(home, "config.json"), JSON.stringify({ port: 1 }));
     const executable = Bun.which("node"); if (!executable) throw new Error("Node required");

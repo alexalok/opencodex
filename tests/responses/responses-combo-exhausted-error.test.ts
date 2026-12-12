@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { clearComboSelectionState, clearComboTargetCooldowns, coolComboTarget, snapshotComboQuotaCooldowns } from "../../src/combos";
 import { clearKeyCooldowns } from "../../src/providers/key-failover";
@@ -15,6 +16,8 @@ import { comboUnavailableResponse } from "../../src/server/responses/core-errors
 import { normalizeMessagesProxyRefusal } from "../../src/lib/messages-error-body";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns();
 
 /**
  * A spent primary followed by a fallback that refuses its own credential or plan must surface
@@ -85,8 +88,8 @@ async function loggedCombo(cfg: OcxConfig, logCtx: RequestLogContext, sendBudget
 
 function upstream(fallbackStatus: number, fallbackMessage: string, primaryStatus = 429): string[] {
   const hosts: string[] = [];
-  globalThis.fetch = (async (input: string | URL | Request) => {
-    const host = new URL(input instanceof Request ? input.url : String(input)).host;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const host = capturedInferenceUrl(input, init).host;
     hosts.push(host);
     return host.startsWith("primary")
       ? Response.json({ error: { message: "weekly usage limit reached", type: "rate_limit_error" } }, { status: primaryStatus })
@@ -153,8 +156,8 @@ describe("combo exhaustion reports the primary's quota refusal", () => {
       if (exit === "cooling") coolComboTarget("fan", { provider: "fallback", model: "model-fallback" }, { retryAfter: "120", status: 429 });
       const budget = createRequestExecutionBudget();
       const hosts: string[] = [];
-      globalThis.fetch = (async (input: string | URL | Request) => {
-        hosts.push(new URL(input instanceof Request ? input.url : String(input)).host);
+      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        hosts.push(capturedInferenceUrl(input, init).host);
         if (exit === "send-budget") budget.used = comboExecutionBudgetPolicy(2).maxTotalModelSends;
         return Response.json({ error: { message: "Please reduce the length of the messages or completion." } }, { status: 400 });
       }) as typeof fetch;
@@ -173,8 +176,8 @@ describe("combo exhaustion reports the primary's quota refusal", () => {
 
   test("a later fatal validation refusal overrides a retained context refusal", async () => {
     const hosts: string[] = [];
-    globalThis.fetch = (async (input: string | URL | Request) => {
-      const host = new URL(input instanceof Request ? input.url : String(input)).host;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const host = capturedInferenceUrl(input, init).host;
       hosts.push(host);
       return Response.json({ error: { message: host.startsWith("primary")
         ? "Please reduce the length of the messages or completion." : "Invalid JSON" } }, { status: 400 });
@@ -191,8 +194,8 @@ describe("combo exhaustion reports the primary's quota refusal", () => {
 
   test("context exhaustion retains diagnostics and charges each failed attempt once", async () => {
     const hosts: string[] = [];
-    globalThis.fetch = (async (input: string | URL | Request) => {
-      const host = new URL(input instanceof Request ? input.url : String(input)).host;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const host = capturedInferenceUrl(input, init).host;
       hosts.push(host);
       return host.startsWith("primary")
         ? Response.json({ error: { message: "Please reduce the length of the messages or completion." } }, { status: 400 })
@@ -318,8 +321,8 @@ describe("combo exhaustion reports the primary's quota refusal", () => {
   });
 
   test("a cooldown this request created does not replace the fallback's own refusal", async () => {
-    globalThis.fetch = (async (input: string | URL | Request) => {
-      const host = new URL(input instanceof Request ? input.url : String(input)).host;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const host = capturedInferenceUrl(input, init).host;
       return host.startsWith("primary")
         ? Response.json({ error: { message: "bad gateway", type: "server_error" } }, { status: 502 })
         : Response.json({ error: { message: "invalid api key", type: "authentication_error" } }, { status: 401 });

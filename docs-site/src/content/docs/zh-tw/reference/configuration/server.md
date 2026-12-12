@@ -45,6 +45,8 @@ description: 監聽器、遠端存取、許可金鑰、逾時、儲存、sidecar
 
 預設的 `127.0.0.1` 僅繫結回環位址。繫結至 `0.0.0.0` 等非回環位址時，模型請求需要 `config.apiKeys` 中的用戶端金鑰或共用資料權杖。管理路由 `/api/*` 使用獨立的 `OPENCODEX_ADMIN_AUTH_TOKEN` 或產生的管理員權杖，在回環上也一樣。資料憑證不授予管理存取權；切勿將管理員權杖交給模型用戶端。
 
+對於 hub 用戶端（包括 Remote Link），服務安裝、修復和更新會檢查 `OPENCODEX_API_AUTH_TOKEN`。若其指紋與儲存的連線不符，但現有 `service-api-token` 檔案相符，則保留檔案並警告該變數已被忽略。沒有相符檔案時操作停止：請還原 hub 簽發的金鑰或重新連線。不會輸出權杖值；standalone/hub 的優先順序不變。
+
 ```bash
 export OPENCODEX_API_AUTH_TOKEN="your-secret-token"
 ocx start
@@ -245,7 +247,9 @@ Anthropic OAuth sidecar 重用 opencodex 既有的 Claude Code OAuth 指紋。�
 
 ## Remote Hub 金鑰與預設值
 
-`runtimeRole` 預設為 `standalone`。Hub 使用 `hub.managementPublicOrigin`、僅限迴路的 `hub.managementIngress`（缺省為 `enabled:false`）與正確的 `remoteGui.allowedTailscaleUsers`（缺省為空）。用戶端金鑰保存在 `service-api-token` 而不是 `config.json`；輪替期間可能暫時存在 `service-api-token.prev`。用量不會鏡像。
+`runtimeRole` 預設為 `standalone`。Hub 使用 `hub.managementPublicOrigin`、僅限迴路的 `hub.managementIngress`（缺省為 `enabled:false`）。用戶端金鑰保存在 `service-api-token` 而不是 `config.json`；輪替期間可能暫時存在 `service-api-token.prev`。用量不會鏡像。
+
+保留 `remoteGui.allowedTailscaleUsers` 僅為了相容舊設定，可移除此欄位。清單中的身分不再用於授權工作階段。在 Hub 上執行 `ocx gui pair --origin <dashboard-origin>`，指定儀表板實際使用的 HTTPS 來源，再於該瀏覽器輸入一次性配對碼。
 
 `remoteGui.allowInsecureHttp` 是已棄用的 no-op，只為讓舊的 strict-schema 設定繼續載入而保留。請從設定移除：pairing grant 僅接受 loopback 或已驗證的 HTTPS；設為 `true` 也不會重新開放明文 HTTP pairing。
 

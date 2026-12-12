@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,6 +25,8 @@ import type { RequestLogContext } from "../../src/server/request-log";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["anthropic.example.test", "api.x.ai", ...Array.from({ length: 4 }, (_, i) => `target-${i}.example.test`)]);
 
 const originalFetch = globalThis.fetch;
 const originalHome = process.env.OPENCODEX_HOME;
@@ -186,7 +189,7 @@ for (const streamError of [false, true]) test(`Combo signature repairs count eve
   const budget = createRequestExecutionBudget();
   const sends: Array<{ host: string; body: string }> = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const host = new URL(String(input)).host;
+    const host = capturedInferenceUrl(input, init).host;
     const serialized = String(init?.body);
     sends.push({ host, body: serialized });
     return serialized.includes(SIGNATURE) ? streamError ? streamRejection() : rejection()
@@ -657,8 +660,8 @@ for (const rawSse of [false, true]) {
 test("a later media iteration preserves a structured send-budget refusal after tool execution", async () => {
   let imageCalls = 0;
   let inferenceCalls = 0;
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = input instanceof Request ? input.url : String(input);
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = capturedInferenceUrl(input, init).href;
     if (url === "https://api.x.ai/v1/images/generations") {
       imageCalls++;
       return Response.json({ error: { message: "Synthetic image refusal" } }, { status: 400 });
@@ -685,7 +688,7 @@ test("media repair never repeats an already executed image tool", async () => {
   const bodies: string[] = [];
   let imageCalls = 0;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = input instanceof Request ? input.url : String(input);
+    const url = capturedInferenceUrl(input, init).href;
     if (url === "https://api.x.ai/v1/images/generations") {
       imageCalls++;
       return Response.json({ error: { message: "Synthetic image refusal" } }, { status: 400 });

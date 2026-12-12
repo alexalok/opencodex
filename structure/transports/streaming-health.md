@@ -229,14 +229,14 @@ The shared Responses path follows the [bounded multipart recovery contract](../s
 The WebSocket endpoint exists at `/v1/responses`, but discovery is opt-in:
 
 ```json
-{
-  "websockets": false
-}
+{ "websockets": false }
 ```
 
 `websocketsEnabled(config)` is true only for an explicit `true`. When false, opencodex removes
 `supports_websockets` from injected provider tables and routed catalog entries, keeping Codex on
 HTTP/SSE. When true, Codex may use Responses WebSocket frames handled by `src/server/ws-bridge.ts`.
+Each frame requires its handshake admission. A keyed socket checks the credential against current
+listener policy. Active native controls also require the policy captured for their turn.
 If Codex still attempts a WebSocket upgrade while the feature is disabled, `/v1/responses` rejects
 the upgrade with 426 so Codex falls back to HTTP cleanly.
 

@@ -47,6 +47,8 @@ Le Chat natif utilise aussi `stallTimeoutSec` pendant l’attente de la sortie a
 
 La liaison par défaut à `127.0.0.1` est limitée au bouclage. Hors bouclage, par exemple sur `0.0.0.0`, les requêtes de modèle exigent une clé client configurée dans `config.apiKeys` ou un token de données partagé. Les routes de gestion `/api/*` utilisent l’identifiant indépendant `OPENCODEX_ADMIN_AUTH_TOKEN` ou le token administrateur généré, y compris en bouclage. Un identifiant de données ne donne aucun accès de gestion ; ne donnez jamais le token administrateur à un client de modèle.
 
+Pour un client de hub (Remote Link inclus), l’installation, la réparation et la mise à jour ignorent `OPENCODEX_API_AUTH_TOKEN` avec un avertissement si son empreinte diffère de celle de la connexion et que le fichier `service-api-token` correspond. Sans fichier correspondant, elles s’arrêtent : restaurez la clé du hub ou reconnectez le client. Aucune valeur secrète n’est affichée ; la priorité standalone/hub reste inchangée.
+
 ```bash
 export OPENCODEX_API_AUTH_TOKEN="your-secret-token"
 ocx start
@@ -298,7 +300,9 @@ compte et la charge de travail prévus.
 
 ## Clés Remote Hub et valeurs par défaut
 
-`runtimeRole` vaut `standalone` par défaut. Un hub utilise `hub.managementPublicOrigin`, `hub.managementIngress` limité au loopback (`enabled:false` si absent) et les identités exactes de `remoteGui.allowedTailscaleUsers` (liste vide si absente). La clé client reste dans `service-api-token`, jamais dans `config.json`; `service-api-token.prev` peut exister pendant une rotation. Les usages ne sont pas répliqués.
+`runtimeRole` vaut `standalone` par défaut. Un hub utilise `hub.managementPublicOrigin`, `hub.managementIngress` limité au loopback (`enabled:false` si absent). La clé client reste dans `service-api-token`, jamais dans `config.json`; `service-api-token.prev` peut exister pendant une rotation. Les usages ne sont pas répliqués.
+
+`remoteGui.allowedTailscaleUsers` est conservé pour la compatibilité des configurations. Vous pouvez le supprimer. Ses entrées n’autorisent aucune session. Sur le hub, exécutez `ocx gui pair --origin <dashboard-origin>` avec l’origine HTTPS exacte du tableau de bord. Saisissez le code à usage unique dans ce navigateur.
 
 `remoteGui.allowInsecureHttp` est un ancien no-op déprécié, conservé uniquement pour que les anciens fichiers passent encore le schéma strict. Supprimez-le de la configuration : les grants de pairing ne sont acceptés que sur loopback ou via HTTPS authentifié, et `true` ne réactive pas le pairing HTTP en clair.
 

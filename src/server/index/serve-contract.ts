@@ -1,9 +1,8 @@
 import type { Server } from "bun";
 import type { StartServerDeps } from "./startup-warnings";
-import { isClaudeInterceptedPath } from "../../claude/intercept/listener";
+import type { ServerIngress } from "./ingress-policy";
 import type { WsData } from "../ws-bridge";
 import {
-  isLoopbackHostname,
   type RequestPolicyView,
 } from "../auth-cors";
 import type { ActiveTurnLease } from "../lifecycle";
@@ -19,21 +18,7 @@ import type { ReadinessGate } from "../readiness";
 import type { WorkflowRefusalLog } from "../workflow-refusal";
 import type { AdmittedHttpTurnOptions } from "../admitted-http-turn";
 
-export type ServerIngress = "public" | "unauthenticated-loopback" | "hub-management" | "claude-intercept" | "hub-link" | "local-control";
-
-export function trustedLoopbackForIngress(ingress: ServerIngress, hostname: string): boolean {
-  return ingress === "unauthenticated-loopback" || ingress === "local-control"
-    || (ingress === "public" && isLoopbackHostname(hostname));
-}
-
-/**
- * Routes the Claude intercept TLS listener may reach. Everything else on that socket is relayed
- * to the real upstream by the listener itself, so a request that lands here with another path
- * is a bug, not a client — refuse it.
- */
-export function claudeInterceptRouteAllowed(url: URL, req: Request): boolean {
-  return isClaudeInterceptedPath(url.pathname, req.method);
-}
+export { type ServerIngress, claudeInterceptRouteAllowed, trustedLoopbackForIngress } from "./ingress-policy";
 
 export interface ServeOptionsContext {
   readonly server: Server<WsData>;

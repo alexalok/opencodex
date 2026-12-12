@@ -1,4 +1,5 @@
 /** Offline prompt/wire contracts only; these tests do not establish live model behavior. */
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +14,8 @@ import type { OcxConfig, OcxProviderConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { withTestTranslatorBudget } from "../helpers/translator-budget";
+
+useFixtureInferenceDns(["api.openai.com", "chatgpt.com", "gw.example.invalid"]);
 
 const user = (text: string) => ({ type: "message", role: "user", content: [{ type: "input_text", text }] });
 const completed = "Inspect example.txt and report its readability.";

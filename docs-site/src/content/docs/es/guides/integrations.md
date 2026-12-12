@@ -603,7 +603,11 @@ Para usar Artificial Analysis, crea una clave API gratuita en [artificialanalysi
 ```json
 {
   "codexRoleCapability": {
-    "artificialAnalysis": { "apiKey": "${ARTIFICIAL_ANALYSIS_API_KEY}" }
+    "artificialAnalysis": { "apiKey": "${ARTIFICIAL_ANALYSIS_API_KEY}" },
+    "modelMappings": {
+      "gpt-6.1-sol": "gpt-6-1-sol",
+      "anthropic/claude-opus-5-5": "Claude Opus 5.5"
+    }
   }
 }
 ```
@@ -803,3 +807,5 @@ Para conservar el JSON de Gemini, inicia sesión con `ocx login google-antigravi
 aplica a las solicitudes de generación Gemini de `/v1beta` que se enrutan al proveedor OAuth
 canónico `google-antigravity`. Las demás rutas usan el puente de Chat.
 Consulta [Gemini nativo con Antigravity](/es/reference/proxy-formats/#native-gemini-with-antigravity).
+
+Solo se usan puntuaciones cuando existe una correspondencia explícita de identidad entre el candidato y el modelo medido. Sin esa correspondencia se conservan los niveles de `codexRoleTiers` y el cálculo por precio.

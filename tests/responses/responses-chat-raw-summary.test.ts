@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { bridgeToResponsesSSE, buildResponseJSON } from "../../src/bridge";
 import { createOpenAIChatAdapter } from "../../src/adapters/openai-chat";
@@ -10,6 +11,8 @@ import { applyFinalRouteRequestNormalization } from "../../src/server/responses/
 import { handleResponses } from "../../src/server/responses/core";
 import type { AdapterEvent, OcxConfig, OcxProviderConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns(["reasoner.test"]);
 
 // The first request initializes the isolated runtime on cold Windows workers.
 setDefaultTimeout(30_000);

@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,6 +8,8 @@ import { handleResponses, handleResponsesCompact } from "../../src/server/respon
 import type { RequestLogContext } from "../../src/server/request-log";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { baseCompactionBody, compactionRequest, completedPayload, removeCompactionFixture } from "../helpers/compaction-routing-fixtures";
+
+useFixtureInferenceDns(["chatgpt.com"]);
 
 const blobA = { type: "compaction", encrypted_content: "provenance-blob-a-fixture" };
 const blobB = { type: "compaction", encrypted_content: "provenance-blob-b-fixture" };
@@ -72,7 +75,7 @@ describe("native compact provenance publication", () => {
     const compactText = "text" in row ? row.text : JSON.stringify(row.payload);
     const compactStatus = "status" in row ? row.status : 200;
     globalThis.fetch = (async (url, init) => {
-      calls.push({ url: String(url), body: JSON.parse(String(init?.body)), authorization: new Headers(init?.headers).get("authorization") });
+      calls.push({ url: capturedInferenceUrl(url, init).href, body: JSON.parse(String(init?.body)), authorization: new Headers(init?.headers).get("authorization") });
       return String(url).endsWith("/compact")
         ? new Response(compactText, { status: compactStatus, headers: { "content-type": "application/json" } })
         : Response.json({ ...completedPayload("Ordinary replay fixture."), output: [blobA] });

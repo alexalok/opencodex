@@ -1,15 +1,20 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { CODEX_RESPONSES_HTTP_URL } from "../../src/server/responses/codex-ws-request";
 import { MIN_BOUNDED_CODEX_WS_BUN_VERSION } from "../../src/server/responses/ws-upstream";
 import { InvalidProviderEgressError, PROVIDER_EGRESS_DIRECT } from "../../src/lib/provider-egress";
 import { markEgressTransparentExecutor } from "../../src/lib/provider-egress";
 import {
   __resetEgressWebsocketDowngradeNotices,
+  physicalSendGuardInit,
   providerFetch,
   sendWithConnectionPolicy,
 } from "../../src/server/responses/fetch-helpers";
+import * as policy from "../../src/lib/destination-policy";
 import { PROXY_ENV_KEYS } from "../../src/lib/proxy-env";
 import type { OcxProviderConfig } from "../../src/types";
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns();
 
 /**
  * The inference dispatch. Every Responses, Chat, compaction and continuation send reaches the
@@ -54,6 +59,33 @@ function provider(extra: Partial<OcxProviderConfig> = {}): OcxProviderConfig {
 }
 
 describe("per-provider egress on the inference dispatch", () => {
+  test("rechecks authorization after resolution and before the dispatch receipt", async () => {
+    const resolving = Promise.withResolvers<void>();
+    const answer = Promise.withResolvers<Awaited<ReturnType<typeof policy.resolvePublicAddresses>>>();
+    spyOn(policy, "resolvePublicAddresses").mockImplementationOnce(() => {
+      resolving.resolve();
+      return answer.promise;
+    });
+    let authorized = true;
+    const receipt = mock(() => {});
+    const captured = captureDispatch();
+    try {
+      const send = providerFetch(provider({ proxy: PROVIDER_EGRESS_DIRECT }), undefined, {
+        providerName: "vendor", onPhysicalDispatch: receipt,
+      });
+      const pending = send(TARGET, { method: "POST", ...physicalSendGuardInit(() => {
+        if (!authorized) throw new Error("Authorization withdrawn");
+      }) });
+      await resolving.promise;
+      authorized = false;
+      answer.resolve({ hostname: "api.provider.example", privateNetwork: false,
+        addresses: [{ address: "203.0.113.8", family: 4 }] });
+      await expect(pending).rejects.toThrow("Authorization withdrawn");
+      expect(receipt).not.toHaveBeenCalled();
+      expect(captured.calls).toEqual([]);
+    } finally { captured.restore(); }
+  });
+
   test("a provider pinned to direct sends with the runtime's explicit direct connection", async () => {
     for (const key of proxyKeys) delete process.env[key];
     process.env.HTTPS_PROXY = GLOBAL_PROXY;
@@ -63,7 +95,7 @@ describe("per-provider egress on the inference dispatch", () => {
         TARGET, { method: "POST", body: "{}" },
       );
       // `false` rather than an absent option: absent falls back to HTTPS_PROXY, which is set.
-      expect(captured.calls).toEqual([{ url: TARGET, proxy: false }]);
+      expect(captured.calls).toEqual([{ url: TARGET.replace("api.provider.example", "203.0.113.8"), proxy: false }]);
     } finally {
       captured.restore();
     }
@@ -193,7 +225,7 @@ describe("per-provider egress on the inference dispatch", () => {
           dispatchOverride: (_input, init, execute) => execute(rebuiltUrl, init),
         },
       )(TARGET, { method: "POST", body: "{}" });
-      expect(captured.calls).toEqual([{ url: rebuiltUrl, proxy: false }]);
+      expect(captured.calls).toEqual([{ url: rebuiltUrl.replace(new URL(rebuiltUrl).hostname, "203.0.113.8"), proxy: false }]);
     } finally {
       captured.restore();
     }
@@ -253,9 +285,37 @@ describe("per-provider egress on the inference dispatch", () => {
         dispatchOverride: (input, init, execute) =>
           sendWithConnectionPolicy(execute, input, init, { providerName: "vendor", provider: reselected }),
       })(TARGET, { method: "POST", body: "{}" });
-      expect(captured.calls).toEqual([{ url: TARGET, proxy: false }]);
+      expect(captured.calls).toEqual([{ url: TARGET.replace("api.provider.example", "203.0.113.8"), proxy: false }]);
     } finally {
       captured.restore();
     }
   });
+});
+
+test("reselected gateway controls private DNS admission and reports its logical URL", async () => {
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("gateway", { status: 503 }) });
+  const target = `http://localhost:${server.port}/v1`;
+  const stale = provider({ proxy: PROVIDER_EGRESS_DIRECT, allowPrivateNetwork: false });
+  const current = { ...stale, baseUrl: target, allowPrivateNetwork: true };
+  try {
+    const response = await providerFetch(stale, undefined, {
+      providerName: "vendor",
+      dispatchOverride: (input, init, execute) =>
+        sendWithConnectionPolicy(execute, input, init, { providerName: "vendor", provider: current }),
+    })(target);
+    expect(response.status).toBe(503);
+    expect(response.url).toBe(target);
+    expect(await response.text()).toBe("gateway");
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("inherited SOCKS keeps relay.localhost proxied when only localhost is exempt", async () => {
+  const { needsDirectInferencePin } = await import("../../src/lib/pinned-inference-request");
+  for (const key of proxyKeys) delete process.env[key];
+  process.env.ALL_PROXY = "socks5://127.0.0.1:1080";
+  process.env.NO_PROXY = "localhost";
+  expect(needsDirectInferencePin(new URL("http://relay.localhost"), {}, "vendor")).toBe(false);
+  expect(needsDirectInferencePin(new URL("http://localhost"), {}, "vendor")).toBe(true);
 });

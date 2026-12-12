@@ -45,9 +45,7 @@ listener, not the management port. Local clients use the configured loopback com
 - A raw management admin token can perform ordinary administration, but it cannot mint a browser
   session or authorize consent-bearing actions such as starring the repository. Those actions
   require a server-issued `gui-session`, matching browser origin, and CSRF token.
-- `Tailscale-User-Login` is trusted only on the separately bound management ingress. The same header
-  on the public listener is ignored. `remoteGui.allowedTailscaleUsers` controls session issuance; it
-  does not create a new general-purpose principal.
+- Pair a remote dashboard through Tailscale Serve or another HTTPS frontend. Run `ocx gui pair --origin <dashboard-origin>` on the hub and enter the code in the browser. Existing `remoteGui.allowedTailscaleUsers` entries can be removed. Reading stored data keys requires a current paired session.
 
 ## Roles and direct data flow
 
@@ -70,6 +68,13 @@ unset pairing_code
 ocx connect status
 ocx sync
 ```
+
+Stopping a hub preserves its server catalog for clients that sync after restart. If local Codex
+still uses that file through `model_catalog_json`, shutdown restores its native rows. Before and after
+an upgrade, compare routed model slugs in authenticated `GET /v1/catalog` responses. A healthy
+`/v1/models` response alone does not verify the catalog clients download.
+
+Clients syncing newly discovered native models receive the hub’s configured approval reviewer immediately, including when its target exists only in the saved catalog.
 
 Human-readable readiness diagnostics show control characters in catalog values as visible hexadecimal escapes, both when you first connect and when `ocx sync` refuses a refreshed hub catalog. Structured JSON status retains the original diagnostic value.
 
@@ -206,15 +211,8 @@ a page you visit can make your browser connect to `127.0.0.1`. The listener ther
 same `Host` and `Origin` checks as an ordinary loopback bind.
 :::
 
-:::caution[Create the `hub` and `remoteGui` objects only when they are absent]
-`ocx config set hub '{…}'` and `ocx config set remoteGui '{…}'` replace the whole object, so on an
-existing installation they silently drop the settings already there. Check first: `ocx config get hub`
-and `ocx config get remoteGui` answer `config path not found` when the object is absent, and print it
-when it exists. Only then is the `'{}'` seed line below safe to run; when the object exists, skip it
-and use the nested `hub.<field>` form, which itself fails with `config parent path not found: hub`
-when a parent is genuinely missing. Setting a nested array or object field such as
-`hub.managementIngress` or `remoteGui.allowedTailscaleUsers` also replaces that field rather than
-merging into it, so read the current value before you overwrite one.
+:::caution[Check existing hub configuration first]
+`ocx config set hub '{}'` replaces the whole object. Run `ocx config get hub` first. Use the initializer only when that command reports `config path not found`. When the object exists, update individual `hub.<field>` values to preserve sibling settings.
 :::
 
 ```bash
@@ -222,15 +220,13 @@ ocx config set runtimeRole hub
 ocx config set hostname 100.64.0.10
 ocx config set corsAllowOrigins '["http://localhost:10100"]'
 
-# A fresh standalone config has no `hub` or `remoteGui` object, and `ocx config set` does not
+# A fresh standalone config has no `hub` object, and `ocx config set` does not
 # create a missing parent: a nested set fails with `config parent path not found: hub`. Setting
-# `runtimeRole` does not create it either. Create each object first, then set its fields.
+# `runtimeRole` does not create it either. Create the object first, then set its fields.
 ocx config set hub '{}'
-ocx config set remoteGui '{}'
 ocx config set hub.managementPublicOrigin '"https://hub-name.tailnet-name.ts.net"'
 ocx config set hub.dataPublicOrigin '"https://hub-name.tailnet-name.ts.net:8443"'
 ocx config set hub.managementIngress '{"enabled":true,"port":10101}'
-ocx config set remoteGui.allowedTailscaleUsers '["operator@example.com"]'
 
 # One port. Remote machines dial 100.64.0.10:10100 with their own key; the hub's own local
 # processes dial 127.0.0.1:10100 with no credential, on that same port.
@@ -242,11 +238,10 @@ ocx service status
 ocx status                # the "Hub:" block summarizes every line above
 ```
 
-On a genuinely empty configuration you can set each object in one call instead:
+On a genuinely empty configuration you can set the hub object in one call instead:
 
 ```bash
 ocx config set hub '{"managementPublicOrigin":"https://hub-name.tailnet-name.ts.net","dataPublicOrigin":"https://hub-name.tailnet-name.ts.net:8443","managementIngress":{"enabled":true,"port":10101}}'
-ocx config set remoteGui '{"allowedTailscaleUsers":["operator@example.com"]}'
 ```
 
 Use that form only when the object does not exist yet, as the `ocx config get` check above decides.
@@ -257,7 +252,7 @@ works and touches nothing else. Setting a nested array or object field replaces 
 
 Two details that decide whether a line is accepted. The value is parsed as JSON first and falls
 back to the raw string, which is why a URL is written as `'"https://…"'`: objects, arrays, booleans
-and numbers must be valid JSON. And `hub` and `remoteGui` are strict, so a mistyped key is rejected
+and numbers must be valid JSON. The `hub` object is strict, so a mistyped key is rejected
 at write time as `schema_invalid: hub.<field>` instead of becoming a setting that never takes
 effect. `managementPublicOrigin` and `dataPublicOrigin` must each be a bare origin with no path,
 query or fragment.
@@ -393,21 +388,17 @@ tailscale serve --bg --https=443 http://127.0.0.1:10101
 tailscale serve status
 ```
 
-Set `hub.managementPublicOrigin` to the exact HTTPS origin shown by Serve. Add the operator's exact
-Tailscale login to `remoteGui.allowedTailscaleUsers`; an empty list means no remote identity can mint
-a session. Verify both directions:
+Set `hub.managementPublicOrigin` to the exact HTTPS origin shown by Serve. Open that origin in the browser and enter the one-time code from `ocx gui pair --origin <dashboard-origin>` on the hub.
 
 ```bash
 # Negative: the loopback-only port must not be reachable through the node's tailnet address.
 curl --fail --connect-timeout 3 http://100.64.0.10:10101/ && echo "unexpected exposure"
 
-# Transport only: an identity-required dashboard may reject curl; verify it in an allowed user's browser.
+# Check HTTPS transport. Verify dashboard access in the paired browser.
 curl --fail --silent --show-error https://hub-name.tailnet-name.ts.net/ >/dev/null
 ```
 
-The positive browser test must use a real signed-in Tailscale session; a bare `curl` may not carry the
-identity headers needed for automatic session issuance. Pairing remains the fallback when the HTTPS
-frontend cannot provide trustworthy Tailscale identity.
+Verify dashboard access in the paired browser.
 
 **Remember this device** works on this management origin: the hub's management listener is the
 trusted ingress, so a dashboard opened at `hub.managementPublicOrigin` can remember a device. A
@@ -504,8 +495,7 @@ tailscale cert hub-name.tailnet-name.ts.net
 ```
 
 Protect the private key, renew it through Tailscale's supported mechanism, and proxy only to
-`127.0.0.1:10101`. A generic TLS proxy does not supply trustworthy Tailscale identity. Do not
-fabricate `Tailscale-User-*` headers; use the single-use, origin-bound pairing flow instead.
+`127.0.0.1:10101`. Use the one-time pairing flow to sign in to the dashboard.
 
 ## Inviting another machine
 
@@ -791,23 +781,21 @@ do not repeat the one-time token initialization.
 
 Configure providers with the dashboard through an operator-owned management frontend, or with
 one-shot CLI commands that share the state volume. The commands below distinguish first-run initialization from later field updates.
-Replace the example origins and identity before enabling them:
+Replace both example origins with the URLs for your hub.
 
-**Fresh volume only:** the seed declares runtimeRole=hub, but has no `hub` or `remoteGui` object. The token bootstrap does not create them. The initial whole-object writes below **replace** those objects: do not run them on a configured volume, where they could erase `hub.managementIngress` or other saved settings. Replace both example origins and the allowed identity first; the CORS origin is the joining machine's local proxy port.
+**Fresh volume only:** the seed declares runtimeRole=hub, but has no `hub` object. The token bootstrap leaves it absent. The initializer below **replaces** the object and can erase `hub.managementIngress` on a configured volume. The CORS origin is the joining machine's local proxy port.
 
 ```bash
 docker compose run --rm hub bun run src/cli/index.ts config set hub '{"managementPublicOrigin":"https://hub-name.tailnet-name.ts.net","dataPublicOrigin":"https://hub-name.tailnet-name.ts.net:8443","managementIngress":{"enabled":true,"port":10101}}'
-docker compose run --rm hub bun run src/cli/index.ts config set remoteGui '{"allowedTailscaleUsers":["operator@example.com"]}'
 docker compose run --rm hub bun run src/cli/index.ts config set corsAllowOrigins '["http://localhost:10100"]'
 docker compose restart hub
 ```
 
-On an already configured volume, inspect the saved objects first and update only the intended fields instead. The nested writes preserve sibling fields; the allowed-user array replaces that array, so include every identity you intend to keep. If an object is absent, use the fresh-volume initializer for that absent object only. For an existing CORS list, retain its current entries and add the joining origin as described under [Inviting another machine](#inviting-another-machine).
+On an already configured volume, inspect the saved objects first and update only the intended fields instead. The nested writes preserve sibling fields. If an object is absent, use the fresh-volume initializer for that absent object only. For an existing CORS list, retain its current entries and add the joining origin as described under [Inviting another machine](#inviting-another-machine).
 
 ```bash
 docker compose run --rm hub bun run src/cli/index.ts config set hub.managementPublicOrigin '"https://hub-name.tailnet-name.ts.net"'
 docker compose run --rm hub bun run src/cli/index.ts config set hub.managementIngress '{"enabled":true,"port":10101}'
-docker compose run --rm hub bun run src/cli/index.ts config set remoteGui.allowedTailscaleUsers '["operator@example.com"]'
 docker compose restart hub
 ```
 
@@ -980,3 +968,63 @@ ocx hub disable --revoke-clients --client-key <client-key-id> --json
 ```
 
 Repeat `--client-key` for several clients. With saved keys present, `--revoke-clients` without selected IDs refuses before changing settings. Unknown IDs also refuse. Only selected keys and their pending rotations are removed; output contains safe metadata rather than secrets. The command prints the restart step for the detected supervisor; it does not restart the proxy. Review `tailscale serve status` and other external frontends for mappings to old hub ports. Persisted settings and revocation apply to the running proxy after restart; Remote Link records and tunnels remain unchanged.
+
+
+## Read-only quota access for enrolled clients
+
+The pending `GET /v1/hub-quota` endpoint serves only the hub's OpenAI and Anthropic
+account pools. It requires the enrolled **data key** in `X-OpenCodex-API-Key` plus
+an explicit `allowQuotaRead: true` grant on that key. Administrator tokens,
+bearer-only credentials, environment admission tokens, and unauthenticated loopback
+requests cannot read this endpoint.
+
+New keys and enrollment receive no quota grant. An administrator must grant access
+separately through the existing management API. On the hub, use `GET /api/keys`
+with the administrator credential to find the client's key ID. Then send:
+
+```http
+PATCH /api/keys
+Content-Type: application/json
+X-OpenCodex-API-Key: <hub administrator credential>
+
+{"id":"<enrolled client key ID>","allowQuotaRead":true}
+```
+
+Send this request to the authenticated management origin or the hub's local
+management endpoint. Keep the administrator credential on the operator's machine;
+only the enrolled data key belongs in the tray client. `GET /api/keys` reports the
+grant without revealing the key. Revoke with the same PATCH and
+`"allowQuotaRead":false`. Key rotation preserves the grant; enrollment and rotation
+never add it automatically. A literal JSON boolean is required. The equivalent
+persisted configuration is `apiKeys[i].allowQuotaRead`, default false; malformed
+values load as false.
+
+The quota endpoint accepts no query parameters and only GET. Responses carry
+`Cache-Control: no-store`. A configured `allowedProviders` restricts visible pools;
+absent or empty provider scope means all supported pools. Nonempty `allowedModels`
+and malformed scopes are rejected because account-wide quotas cannot safely be
+projected to model scope. Existing inference scope enforcement remains unchanged.
+
+Schema version 1 contains `generatedAt` and `providers.openai` /
+`providers.anthropic`, each with `enabled`, `accounts`, and an optional fixed
+`error` string. Disabled or out-of-scope pools contain no accounts. Accounts use
+opaque process-local IDs, optional bounded aliases, used percentages, and nullable
+unknown values. Paused, sign-in-required, or expired background CLI Anthropic accounts
+remain unknown without hiding healthy accounts in the same pool. OpenAI also includes plan, main/paused flags, effective switch
+threshold, and reset-credit expiration dates. Email addresses, raw account IDs,
+credentials, provider destinations, and upstream error text are never serialized.
+Duplicate main accounts require matching private unmasked email, plan and reset window.
+Matching masked email labels alone never hide an account. IDs change on hub restart.
+
+The route uses existing quota readers. Those readers may refresh quota caches,
+plan metadata, OAuth credentials, and authentication health. It never selects,
+pauses, removes, or resets accounts, redeems credits, or changes account settings.
+Reset-credit read failures retain a null expiration list rather than claiming zero
+credits. Provider failures are independent. Reads are bounded to 128 accounts per
+provider, 64 expiration dates per account, a 20-second provider wait, and a 256 KiB
+response. Existing upstream readers retain their own deadlines.
+
+Status codes: 401 missing/invalid configured data key; 403 missing grant or unsupported
+scope; 404 non-hub or older server; 405 non-GET; 400 query parameters; 503 every enabled
+provider unavailable or response too large. Authentication, grants, scope, and provider
+enablement are checked again after asynchronous reads, before publication.

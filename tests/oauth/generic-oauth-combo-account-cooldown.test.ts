@@ -29,6 +29,10 @@ import { chatSuccess } from "../helpers/combo-failover-upstream";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns(["api.x.ai", "fallback.test"]);
+
 const TARGET = { provider: "xai", model: "m1" };
 const originalHome = process.env.OPENCODEX_HOME;
 const originalFetch = globalThis.fetch;
@@ -52,7 +56,7 @@ function upstream(
   spentThrough: number, error: Record<string, string> = { message: "synthetic rate limit" }, firstAccountError = error,
 ): void {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input instanceof Request ? input.url : input);
+    const url = capturedInferenceUrl(input, init).href;
     if (url.startsWith("https://fallback.test/")) {
       sends.push("B");
       return chatSuccess("fallback answer", "m2");

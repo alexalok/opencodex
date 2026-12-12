@@ -87,7 +87,7 @@ async function dispatch(req: Request, local = true) {
   if (denied) return denied;
   return (await handleManagementAPI(req, new URL(req.url), config, deps,
     managementPrincipal(req, state, config)!, createManagementSessionControl(state), {
-      trustedLoopback: trustedLoopbackForIngress("public", local ? config.hostname : "0.0.0.0"),
+      trustedLoopback: trustedLoopbackForIngress("public", local ? config.hostname : "0.0.0.0", true),
       guiSessionIssuance: managementSessionIssuance(req, state),
     }))!;
 }
@@ -163,7 +163,7 @@ function pairLocalDashboard() {
   exchange.headers.delete("X-OpenCodex-API-Key");
   const session = consumeGuiPairingGrant(exchange,
     { grant: issued.grant }, config, state, Date.now(), {
-      ingress: "public", peerAddress: "127.0.0.1", tailscaleUser: null, browserOrigin: ORIGIN,
+      ingress: "public", peerAddress: "127.0.0.1", browserOrigin: ORIGIN,
     });
   if (!session || "allowed" in session) throw new Error("fixture pairing redemption refused");
   expect(session.issuance).toBe("pairing");

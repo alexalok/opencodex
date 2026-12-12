@@ -1015,6 +1015,18 @@ ocx account resume google-antigravity <account-id-or-alias>
 ocx account resume anthropic <account-id-or-alias> --if-healthy
 ```
 
+#### API-key pause controls
+
+Each configured key row in the dashboard provides dedicated Pause and Resume controls (along with
+`ocx account pause` and `ocx account resume` in the CLI). A paused key is excluded from automatic
+request routing, failover, and cooldown recovery (a media call the Responses xAI image/video bridge has
+already planned keeps the key it was planned with). If another enabled row shares the same key reference, it remains usable. When the last enabled row for the active reference is paused, OpenCodex
+automatically selects the next usable unpaused key in the pool in ring order. If all keys in the pool
+are paused, requests that need that provider return HTTP 403 `permission_error` until a key is
+resumed. The built-in Images route can still use another eligible upstream. Selecting a paused
+key row resumes and activates it. Resume clears the pause while preserving a healthy active key;
+the resumed key becomes active when no usable key is currently selected.
+
 #### Resume if healthy
 
 An unattended supervisor can run `ocx account resume <provider> <account-id-or-alias> --if-healthy`.

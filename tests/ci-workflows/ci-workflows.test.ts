@@ -298,7 +298,7 @@ describe("GitHub Actions hardening", () => {
     // Pull requests never run macOS shards; they run only on a manual full
     // dispatch from `dev`. ci-scope-reduction.test.ts evaluates this condition
     // against the events that select the job.
-    expect((ci.jobs?.["platform-macos"] as { if?: string })?.if).toBe("github.event_name != 'pull_request'");
+    expect((ci.jobs?.["platform-macos"] as { if?: string })?.if).toBe("github.event_name != 'pull_request' && (vars.OCX_DISABLE_MACOS_CI != 'true' && (github.repository != 'alexalok/opencodex' || github.event_name == 'workflow_dispatch'))");
 
     // Whole-pool control lives on dispatch so every push does not pay the
     // unsharded macOS critical path. Keep the unsharded full-membership control and the
@@ -314,7 +314,7 @@ describe("GitHub Actions hardening", () => {
     } | undefined;
     expect(macosControlJob?.name).toBe("macos control");
     expect(macosControlJob?.needs).toBe("changes");
-    expect(macosControlJob?.if).toBe("github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && github.event.inputs.lane == 'macos-control'");
+    expect(macosControlJob?.if).toBe("(vars.OCX_DISABLE_MACOS_CI != 'true' && (github.repository != 'alexalok/opencodex' || github.event_name == 'workflow_dispatch')) && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && github.event.inputs.lane == 'macos-control')");
     expect(macosControlJob?.["runs-on"]).toBe("macos-latest");
     expect(macosControlJob?.strategy).toBeUndefined();
     const macosControlSteps = macosControlJob?.steps ?? [];
@@ -708,6 +708,7 @@ describe("GitHub Actions hardening", () => {
     expect(release.jobs?.["validate-dispatch"]?.permissions).toEqual({
       contents: "read",
       actions: "read",
+      "pull-requests": "read",
     });
     
     // Publication is the irreversible public act, so it waits for the pre-publication
@@ -810,7 +811,13 @@ describe("GitHub Actions hardening", () => {
     const publishBoundaryIndex = workflow.indexOf("- name: Publish verified npm tarball");
     expect(orderingGateIndex).toBeGreaterThan(-1);
     expect(publishBoundaryIndex).toBeGreaterThan(orderingGateIndex);
-    expect(workflow).toContain('git tag --list \'v*\' | bun scripts/version-line.ts assert-releasable "$RELEASE_VERSION"');
+    const orderingGate = workflow.slice(orderingGateIndex).split("\n      - name:")[0]!;
+    expect(orderingGate).toContain('fork_scope=""');
+    expect(orderingGate).toContain('if [ "${GITHUB_REPOSITORY:-}" = alexalok/opencodex ]; then fork_scope="--merged=$SOURCE_SHA"; fi');
+    expect(orderingGate).toContain('git tag ${fork_scope:+"$fork_scope"} --list \'v*\' | bun scripts/version-line.ts assert-releasable "$RELEASE_VERSION"');
+    expect(orderingGate).toContain('refs/tags/v${RELEASE_VERSION}^{commit}');
+    expect(orderingGate).toContain('[ "$existing_tag_sha" != "$SOURCE_SHA" ]');
+    expect(orderingGate.indexOf('refs/tags/v${RELEASE_VERSION}^{commit}')).toBeLessThan(orderingGate.indexOf('fork_scope=""'));
 
     // Release notes are built and coverage-validated before npm publish. The
     // builder owns Git-history/PR coverage; the workflow only wires the validated

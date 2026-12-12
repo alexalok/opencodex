@@ -17,6 +17,10 @@ import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { createTestTranslatorBudget } from "../helpers/translator-budget";
 import { TranslatorBudgetExceededError } from "../../src/lib/translator-budget";
 
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns();
+
 const BLOB = "fixture-native-ciphertext";
 const MODEL = "m";
 const previousFetch = globalThis.fetch;
@@ -55,7 +59,7 @@ async function send(cfg: OcxConfig, payload: ReturnType<typeof turn>, observe: (
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const wire = JSON.parse(String(init?.body)) as Record<string, unknown>;
     wires.push(wire);
-    return observe(wire, String(input));
+    return observe(wire, new Headers(init?.headers).get("host") ?? new URL(String(input)).hostname);
   }) as typeof fetch;
   try {
     const response = await handleClaudeMessages(new Request("http://localhost/v1/messages", {

@@ -15,8 +15,12 @@ import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 
 // Routing boundaries of claudeCode.chatToolDispatchModels: the projection applies only on the
 // physical direct openai-chat adapter that the selector names, and is byte-identical when off.
-const chatProvider = { adapter: "openai-chat", baseUrl: "https://chat.example.com/v1", apiKey: "synthetic-fixture", models: ["test-model"] };
-const responsesProvider = { ...chatProvider, adapter: "openai-responses", baseUrl: "https://responses.example.com/v1" };
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns();
+
+const chatProvider = { adapter: "openai-chat", baseUrl: "https://chat.example/v1", apiKey: "synthetic-fixture", models: ["test-model"] };
+const responsesProvider = { ...chatProvider, adapter: "openai-responses", baseUrl: "https://responses.example/v1" };
 const tool = (name: string, deferred = false) => ({
   name, description: `${name} tool`, input_schema: { type: "object", properties: { q: { type: "string" } } },
   ...(deferred ? { defer_loading: true } : {}),
@@ -160,9 +164,9 @@ describe("chatToolDispatchModels routing boundaries", () => {
     [responsesProvider, chatProvider, true],
   ] as const) {
     test(`late fallback from ${primary.adapter} to ${fallback.adapter} follows only the physical adapter`, async () => {
-      const captured: Array<{ url: string; body: any }> = [];
+      const captured: Array<{ url: string; host: string | null; body: any }> = [];
       globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
-        captured.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+        captured.push({ url: String(url), host: new Headers(init?.headers).get("host"), body: JSON.parse(String(init?.body)) });
         return fallback.adapter === "openai-chat"
           ? new Response(chatSse(), { headers: { "content-type": "text/event-stream" } })
           : responsesJson();
@@ -180,7 +184,8 @@ describe("chatToolDispatchModels routing boundaries", () => {
       expect(result.status).toBe(200);
       expect(log).toMatchObject({ subagentModelFallbackTo: "fallback/test-model" });
       expect(captured).toHaveLength(1);
-      expect(captured[0].url.startsWith("https://fallback.example/v1")).toBe(true);
+      expect(captured[0].host).toBe("fallback.example");
+      expect(captured[0].url.startsWith("https://203.0.113.8/v1")).toBe(true);
       expect(toolNames(captured[0].body)).toEqual(expectDispatch
         ? ["ToolSearch", "Bash", CHAT_TOOL_DISPATCH_NAME]
         : ["ToolSearch", "Bash", "WebFetch"]);
@@ -326,7 +331,7 @@ describe("applyChatToolDispatch adapter wrapping", () => {
     const built: OcxParsedRequest[] = [];
     const adapter = {
       name: "stub",
-      buildRequest: (parsed: OcxParsedRequest) => { built.push(parsed); return { url: "https://chat.example.com/v1/chat/completions", headers: {}, body: "{}" }; },
+      buildRequest: (parsed: OcxParsedRequest) => { built.push(parsed); return { url: "https://chat.example/v1/chat/completions", headers: {}, body: "{}" }; },
       async *parseStream() { yield* dispatched; },
       parseResponse: async () => [...dispatched],
     } as unknown as ProviderAdapter;
@@ -337,7 +342,7 @@ describe("applyChatToolDispatch adapter wrapping", () => {
   async function* applyAgain(events: AdapterEvent[], raw: Record<string, unknown>) {
     const adapter = {
       name: "stub",
-      buildRequest: () => ({ url: "https://chat.example.com/v1/chat/completions", headers: {}, body: "{}" }),
+      buildRequest: () => ({ url: "https://chat.example/v1/chat/completions", headers: {}, body: "{}" }),
       async *parseStream() { yield* events; },
     } as unknown as ProviderAdapter;
     applyChatToolDispatch(adapter, raw);

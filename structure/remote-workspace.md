@@ -1,5 +1,7 @@
 # Remote Workspace
 
+Remote Workspace checks paired session validity again after asynchronous request reads before dispatch.
+
 `src/remote-control/` owns Remote Workspace contracts, explicit executor construction and Hub session adapters. The server exposes this surface only with Hub role and OCX_REMOTE_WORKSPACE_ENABLED=1. The side-effect-free activation guard loads no services. Existing Remote Hub provider routing remains in `src/remote/` and is a separate capability.
 
 `src/remote-control/protocol.ts` owns frame and identity contracts. `src/remote-control/crypto.ts` implements signed handshakes and directional encryption. `src/remote-control/workspace-agent-protocol.ts` parses bounded control messages; `src/remote-control/workspace-rpc-framing.ts` bounds reassembly allocation, count and expiry. Importing these modules starts no process or timer; incomplete reassembly owns expiry timers after an explicit call.

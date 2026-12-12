@@ -218,6 +218,7 @@ describe("Responses fetch-helper import boundary", () => {
       "../../lib/outbound-credential-registry",
       // Import-free proof that the executor preserves destination and credentials.
       "../../lib/passive-key-fetch-proof",
+      "../../lib/pinned-inference-request",
       "../../lib/provider-admission-wait",
       "../../lib/provider-egress",
       "../../lib/provider-tls-profile",

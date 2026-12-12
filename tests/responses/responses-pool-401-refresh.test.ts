@@ -64,6 +64,9 @@ import {
 import { installHarness, restorePool401Fetch } from "../helpers/pool-401-fetch";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns(["backup.example.test", "chatgpt.com"]);
 
 /**
  * #2887: an ordinary stored pool account holding a TIME-VALID access token that upstream

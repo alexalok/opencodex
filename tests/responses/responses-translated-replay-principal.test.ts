@@ -4,6 +4,7 @@
  * resolved from the admitted client request first, or a bearer-only loopback caller silently
  * loses its own retained reasoning. Foreign and keyless callers stay isolated.
  */
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +24,8 @@ import { handleResponses } from "../../src/server/responses/core";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["first.example.test"]);
 
 type Rec = Record<string, any>;
 type Caller = "owner" | "foreign" | undefined;
@@ -75,7 +78,7 @@ beforeEach(() => {
   clearState(); clearResponseStateForTests();
   outbound = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
+    const url = capturedInferenceUrl(input, init);
     expect(url.hostname).toBe("first.example.test");
     const headers = new Headers(init?.headers);
     expect(headers.get("authorization")).toBe(`Bearer ${config.providers.first!.apiKey}`);

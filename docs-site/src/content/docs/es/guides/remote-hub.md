@@ -24,7 +24,7 @@ Las configuraciones del cliente exportadas o aplicadas a través de ese panel de
 - El `allowedModels` de un cliente configurado debe incluir tanto el ejecutor como cualquier modelo de Asesor facturado por separado utilizado por el Anthropic Messages nativo administrado. Se aceptan los ID de modelo desnudo y los `provider/model` nombres configurados del concentrador. Un destino de Asesor no permitido o sin nombre devuelve HTTP 403 antes del envío del proveedor; las claves solo de proveedor y sin restricciones conservan su alcance existente.
 - GitHub Copilot Auto vuelve a comprobar el modelo concreto seleccionado durante la negociación y la renovación. Un modelo fuera del alcance permitido del cliente finaliza la solicitud con `model_not_allowed_for_key` (HTTP 403 antes de la transmisión, o un error de terminal en un flujo ya iniciado). La rotación de credenciales o un objetivo alternativo no pueden anular ese rechazo.
 - Un token de administración sin sesión permite las tareas administrativas ordinarias, pero no crear una sesión de navegador ni autorizar acciones que requieren consentimiento, como dar una estrella al repositorio. Esas acciones exigen una `gui-session` emitida por el servidor, un origen de navegador coincidente y un token CSRF.
-- `Tailscale-User-Login` se confía solo en la entrada de administración por separado. Se ignora el mismo encabezado en el oyente público. `remoteGui.allowedTailscaleUsers` controla la emisión de la sesión; no crea un nuevo principal de propósito general.
+- En el hub, ejecuta `ocx gui pair --origin <dashboard-origin>` para el origen HTTPS exacto del dashboard. Introduce el código de un solo uso en ese navegador. Puedes eliminar las entradas existentes de `remoteGui.allowedTailscaleUsers`. Para ver el valor completo de una clave guardada, necesitas una sesión vigente de este navegador emparejada por el operador.
 
 <a id="roles-and-direct-data-flow"></a>
 
@@ -45,6 +45,8 @@ unset pairing_code
 ocx connect status
 ocx sync
 ```
+
+Al detener el Hub, se conserva el catálogo del servidor para los clientes que se sincronicen tras el reinicio. Si Codex local sigue usando ese archivo mediante `model_catalog_json`, al detener el Hub se restauran las entradas nativas. Antes y después de actualizar, compara los identificadores de modelos enrutados en las respuestas autenticadas de `GET /v1/catalog`. Una respuesta correcta de `/v1/models` por sí sola no verifica el catálogo que descargan los clientes.
 
 Los diagnósticos de preparación legibles por humanos muestran caracteres de control en valores de catálogo como escapes hexadecimales visibles, tanto cuando se conecta por primera vez como cuando `ocx sync` rechaza un catálogo de concentrador actualizado. El estado estructurado JSON conserva el valor de diagnóstico original.
 
@@ -150,15 +152,8 @@ El listener auxiliar de loopback no exige autenticación. Cualquier proceso o us
 Escuchar en `127.0.0.1` hace que el kernel rechace conexiones remotas, pero no impide que una página visitada provoque conexiones desde tu navegador a `127.0.0.1`. Por eso el listener aplica las mismas comprobaciones de `Host` y `Origin` que un listener ordinario de loopback.
 :::
 
-:::caution[Crea los objetos `hub` y `remoteGui` solo cuando no existan]
-`ocx config set hub '{…}'` y `ocx config set remoteGui '{…}'` sustituyen el objeto completo, así que en
-una instalación existente descartan en silencio los ajustes que ya estaban allí. Compruébalo antes:
-`ocx config get hub` y `ocx config get remoteGui` responden `config path not found` cuando el objeto no
-existe y lo muestran cuando existe. Solo entonces es seguro ejecutar la línea de siembra `'{}'` de abajo;
-si el objeto existe, omítela y usa la forma anidada `hub.<field>`, que a su vez falla con
-`config parent path not found: hub` cuando falta de verdad un padre. Establecer un campo anidado de tipo
-matriz u objeto, como `hub.managementIngress` o `remoteGui.allowedTailscaleUsers`, también sustituye ese
-campo en lugar de fusionarse con él, así que lee el valor actual antes de sobrescribirlo.
+:::caution[Comprueba primero la configuración del hub]
+Una configuración nueva no incluye `hub`. Comprueba primero `ocx config get hub`. Inicializa el objeto solo si el comando devuelve `config path not found`. Si ya existe, modifica cada campo `hub.<field>` por separado para conservar el resto. `ocx config set hub '{}'` sustituye el objeto completo.
 :::
 
 ```bash
@@ -166,15 +161,13 @@ ocx config set runtimeRole hub
 ocx config set hostname 100.64.0.10
 ocx config set corsAllowOrigins '["http://localhost:10100"]'
 
-# A fresh standalone config has no `hub` or `remoteGui` object, and `ocx config set` does not
+# A fresh standalone config has no `hub` object, and `ocx config set` does not
 # create a missing parent: a nested set fails with `config parent path not found: hub`. Setting
-# `runtimeRole` does not create it either. Create each object first, then set its fields.
+# `runtimeRole` does not create it either. Create the object first, then set its fields.
 ocx config set hub '{}'
-ocx config set remoteGui '{}'
 ocx config set hub.managementPublicOrigin '"https://hub-name.tailnet-name.ts.net"'
 ocx config set hub.dataPublicOrigin '"https://hub-name.tailnet-name.ts.net:8443"'
 ocx config set hub.managementIngress '{"enabled":true,"port":10101}'
-ocx config set remoteGui.allowedTailscaleUsers '["operator@example.com"]'
 
 # One port. Remote machines dial 100.64.0.10:10100 with their own key; the hub's own local
 # processes dial 127.0.0.1:10100 with no credential, on that same port.
@@ -186,16 +179,15 @@ ocx service status
 ocx status                # the "Hub:" block summarizes every line above
 ```
 
-En una configuración genuinamente vacía, puede establecer cada objeto en una llamada en su lugar:
+En una configuración genuinamente vacía, puede establecer el objeto `hub` en una llamada en su lugar:
 
 ```bash
 ocx config set hub '{"managementPublicOrigin":"https://hub-name.tailnet-name.ts.net","dataPublicOrigin":"https://hub-name.tailnet-name.ts.net:8443","managementIngress":{"enabled":true,"port":10101}}'
-ocx config set remoteGui '{"allowedTailscaleUsers":["operator@example.com"]}'
 ```
 
 Utiliza esa forma solo cuando el objeto no exista todavía, según decida la comprobación `ocx config get` de arriba. Establecer el objeto entero **sustituye** el objeto en lugar de fusionarse con él, así que ejecutarlo contra una configuración que ya tenía `hub.managementIngress` descarta la entrada en silencio. Cuando estés adaptando una configuración existente, establece un campo a la vez: el padre ya está allí, por lo que la forma anidada funciona y no toca nada más. Establecer un campo anidado de tipo matriz u objeto también sustituye ese campo.
 
-Dos detalles que deciden si se acepta una línea. El valor se analiza primero como JSON y vuelve a la cadena sin procesar, por lo que una URL se escribe como `'"https://…"'`: objetos, matrices, booleanos y números deben ser válidos JSON. Y `hub` y `remoteGui` son estrictos, por lo que una clave mal escrita se rechaza en el momento de la escritura como `schema_invalid: hub.<field>` en lugar de convertirse en una configuración que nunca tiene efecto. `managementPublicOrigin` y `dataPublicOrigin` deben ser cada uno un origen desnudo sin ruta, consulta o fragmento.
+Dos detalles que deciden si se acepta una línea. El valor se analiza primero como JSON y vuelve a la cadena sin procesar, por lo que una URL se escribe como `'"https://…"'`: objetos, matrices, booleanos y números deben ser válidos JSON. El objeto `hub` tiene un esquema estricto, por lo que una clave mal escrita se rechaza en el momento de la escritura como `schema_invalid: hub.<field>` en lugar de convertirse en una configuración que nunca tiene efecto. `managementPublicOrigin` y `dataPublicOrigin` deben ser cada uno un origen desnudo sin ruta, consulta o fragmento.
 
 <a id="the-data-plane-token-provisions-itself"></a>
 
@@ -284,17 +276,17 @@ tailscale serve --bg --https=443 http://127.0.0.1:10101
 tailscale serve status
 ```
 
-Establecer `hub.managementPublicOrigin` al origen exacto HTTPS mostrado por Serve. Agregue el inicio de sesión de Tailscale exacto del operador a `remoteGui.allowedTailscaleUsers`; una lista vacía significa que ninguna identidad remota puede acuñar una sesión. Verifique ambas direcciones:
+Configura `hub.managementPublicOrigin` con el origen HTTPS exacto que muestra Serve. En el hub, ejecuta `ocx gui pair --origin <dashboard-origin>` para el origen HTTPS exacto del dashboard. Introduce el código de un solo uso en ese navegador.
 
 ```bash
 # Negative: the loopback-only port must not be reachable through the node's tailnet address.
 curl --fail --connect-timeout 3 http://100.64.0.10:10101/ && echo "unexpected exposure"
 
-# Transport only: an identity-required dashboard may reject curl; verify it in an allowed user's browser.
+# Check HTTPS transport. Verify dashboard access in the paired browser.
 curl --fail --silent --show-error https://hub-name.tailnet-name.ts.net/ >/dev/null
 ```
 
-La prueba de navegador positiva debe usar una sesión Tailscale con inicio de sesión real; un `curl` desnudo puede no llevar los encabezados de identidad necesarios para la emisión automática de la sesión. El emparejamiento sigue siendo la alternativa cuando el frontend HTTPS no puede proporcionar una identidad de Tailscale confiable.
+Comprueba que puedes abrir el dashboard en ese navegador.
 
 <a id="giving-the-data-listener-tls"></a>
 
@@ -353,7 +345,7 @@ Si opera su propio proxy TLS, obtenga un certificado solo para el FQDN completo 
 tailscale cert hub-name.tailnet-name.ts.net
 ```
 
-Protege la clave privada, renueva el certificado mediante el mecanismo admitido por Tailscale y reenvía únicamente a `127.0.0.1:10101`. Un proxy TLS genérico no aporta una identidad Tailscale confiable. No inventes cabeceras `Tailscale-User-*`; utiliza el emparejamiento de un solo uso vinculado al origen.
+Protege la clave privada, renueva el certificado mediante el mecanismo admitido por Tailscale y reenvía únicamente a `127.0.0.1:10101`. En el hub, ejecuta `ocx gui pair --origin <dashboard-origin>` para el origen HTTPS exacto del dashboard. Introduce el código de un solo uso en ese navegador.
 
 <a id="inviting-another-machine"></a>
 
@@ -515,23 +507,21 @@ OPENCODEX_PORT=10190 OPENCODEX_BIND_ADDRESS=0.0.0.0 docker compose up -d
 
 Utiliza un firewall y un frontend TLS /tailnet autenticado antes de exponer el puerto. La anulación de enlace cambia solo la publicación del host; el oyente del contenedor sigue siendo `0.0.0.0:10100`. Cada una de estas variables se aplica solo al comando que la lleva, así que mantén ambas anulaciones en cada invocación posterior de Compose que recree el concentrador —o persístelas en el entorno de Compose— para que el servicio recreado no vuelva al puerto predeterminado. Para actualizar una implementación existente, ejecute `docker compose build` y vuelva a crear el concentrador con `docker compose up -d`; no repita la inicialización de token de una sola vez.
 
-Configure los proveedores con el panel de control a través de un frontend de administración propiedad del operador o con comandos CLI de un solo disparo que comparten el volumen de estado. Los siguientes comandos distinguen la inicialización de una instalación nueva de las actualizaciones posteriores de campos. Sustituye los orígenes y la identidad del ejemplo antes de habilitarlos:
+Configure los proveedores con el panel de control a través de un frontend de administración propiedad del operador o con comandos CLI de un solo disparo que comparten el volumen de estado. Los siguientes comandos distinguen la inicialización de una instalación nueva de las actualizaciones posteriores de campos. Sustituye los dos orígenes del ejemplo antes de habilitarlos:
 
-**Solo para un volumen nuevo:** la configuración inicial declara runtimeRole=hub, pero no contiene los objetos `hub` ni `remoteGui`. El bootstrap del token tampoco los crea. Las escrituras completas siguientes **reemplazan** esos objetos: no las ejecutes en un volumen configurado, porque podrían borrar `hub.managementIngress` u otros ajustes guardados. Sustituye los dos orígenes y la identidad del ejemplo; el origen CORS usa el puerto del proxy local del equipo que se conectará.
+**Solo para un volumen nuevo:** la configuración inicial declara `runtimeRole=hub` y no incluye el objeto `hub`. La inicialización del token tampoco lo crea. El comando siguiente **reemplaza** el objeto entero. En un volumen ya configurado puede borrar `hub.managementIngress` y otros ajustes guardados. Usa ambos orígenes de tu hub. El origen CORS usa el puerto del proxy local del equipo que se conectará.
 
 ```bash
 docker compose run --rm hub bun run src/cli/index.ts config set hub '{"managementPublicOrigin":"https://hub-name.tailnet-name.ts.net","dataPublicOrigin":"https://hub-name.tailnet-name.ts.net:8443","managementIngress":{"enabled":true,"port":10101}}'
-docker compose run --rm hub bun run src/cli/index.ts config set remoteGui '{"allowedTailscaleUsers":["operator@example.com"]}'
 docker compose run --rm hub bun run src/cli/index.ts config set corsAllowOrigins '["http://localhost:10100"]'
 docker compose restart hub
 ```
 
-En un volumen ya configurado, inspecciona primero los objetos guardados y actualiza únicamente los campos que quieras cambiar. Las escrituras anidadas conservan los campos hermanos; la lista de usuarios permitidos reemplaza esa lista, así que incluye todas las identidades que deban conservarse. Si falta un objeto, usa el inicializador solo para ese objeto ausente. Si ya existe una lista CORS, conserva sus entradas y añade el origen del equipo que se conectará como explica [Invitar a otra máquina](#inviting-another-machine).
+En un volumen ya configurado, inspecciona primero el objeto `hub` y actualiza únicamente los campos que quieras cambiar. Las escrituras anidadas conservan los campos hermanos. Inicializa `hub` solo si falta. Si ya existe una lista CORS, conserva sus entradas y añade el origen del equipo que se conectará como explica [Invitar a otra máquina](#inviting-another-machine).
 
 ```bash
 docker compose run --rm hub bun run src/cli/index.ts config set hub.managementPublicOrigin '"https://hub-name.tailnet-name.ts.net"'
 docker compose run --rm hub bun run src/cli/index.ts config set hub.managementIngress '{"enabled":true,"port":10101}'
-docker compose run --rm hub bun run src/cli/index.ts config set remoteGui.allowedTailscaleUsers '["operator@example.com"]'
 docker compose restart hub
 ```
 
@@ -654,3 +644,19 @@ El contenedor ejecuta el proxy como PID 1. Una caída, OOM o fallo del nodo pued
 Los demás casos fallan con `Proxy ownership is unverified; startup refused`: un pod de reemplazo, un contenedor Compose recreado, el regreso de un pod tras reiniciar el nodo, otro nodo o un registro de una versión anterior. Confirma primero que ningún proceso siga sirviendo ese directorio y después aparta una sola vez los dos archivos de propiedad para reiniciar. Mantén un único escritor por volumen: un `Deployment` compartido debe usar `strategy: Recreate` o `maxSurge: 0`. No compartas estado entre procesos en un mismo espacio de red, sidecars, distribuciones WSL, clones de una instantánea de VM ni equipos con el mismo nombre. En Compose, `volume-nocopy` evita que Docker rellene un volumen vacío con el estado incluido en la imagen.
 
 - Si `ocx hub invite` informa `Minting a pairing code failed (origin-refused)`, reinicia con el comando que imprime el error y vuelve a invitar: el origen permitido en memoria puede preceder a un cambio reciente. `(rate-limited)` indica el límite de ocho códigos por minuto o de códigos sin usar; espera a que se usen o caduquen a los cinco minutos. `(rejected)` es otro rechazo.
+
+## Acceso de solo lectura a las cuotas
+
+`GET /v1/hub-quota` exige una clave de datos registrada en `X-OpenCodex-API-Key` con autorización explícita `allowQuotaRead: true`. Un token de administrador o de entorno no da acceso. Las claves nuevas no reciben este permiso. Usa `GET /api/keys` con credenciales administrativas para localizar el identificador y aplicar el cambio:
+
+```http
+PATCH /api/keys
+Content-Type: application/json
+X-OpenCodex-API-Key: <hub administrator credential>
+
+{"id":"<enrolled client key ID>","allowQuotaRead":true}
+```
+
+Conserva la credencial administrativa en el equipo del operador. Revoca el permiso con `"allowQuotaRead":false`. Solo se admite un booleano JSON en `apiKeys[i].allowQuotaRead`. La rotación conserva la autorización existente. La ruta admite únicamente GET sin parámetros y responde con `Cache-Control: no-store`. El ámbito `allowedProviders` restringe los pools; se rechaza un `allowedModels` no vacío porque las cuotas se calculan por cuenta.
+
+La respuesta incluye `generatedAt`, `providers.openai` y `providers.anthropic`, con `enabled`, `accounts` y un posible `error`. Devuelve identificadores opacos que cambian al reiniciar, alias acotados y valores desconocidos nulos. No divulga correos, destinos ni credenciales. El lector puede actualizar la caché de cuotas y el estado de autenticación, pero no canjea créditos ni modifica las cuentas. Límites: 128 cuentas por proveedor, 64 fechas por cuenta, 20 segundos de espera y 256 KiB. Los códigos 400, 401, 403, 404, 405 y 503 distinguen parámetros inválidos, credenciales, permisos, disponibilidad y método.

@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   rateLimitRetryDelayMs,
@@ -8,6 +9,8 @@ import type { OcxConfig, OcxProviderConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 
 let releaseSpendHome: (() => void) | undefined;
+
+useFixtureInferenceDns(["opencode.ai", "llmapi.blsc.cn"]);
 
 describe("rateLimitRetryPolicyFor", () => {
   test("null when absent or explicitly disabled", () => {
@@ -209,8 +212,8 @@ describe("retry loop client-abort handling", () => {
 
   test("opencode-go fallback replays burst 429s on the same key, then surfaces 429", async () => {
     let sends = 0;
-    globalThis.fetch = (async (input) => {
-      const url = input instanceof Request ? input.url : String(input);
+    globalThis.fetch = (async (input, init) => {
+      const url = capturedInferenceUrl(input, init).href;
       if (url.includes("opencode.ai/zen/go")) {
         sends += 1;
         return new Response(JSON.stringify({ error: { message: "rate limited" } }), {
@@ -251,7 +254,7 @@ describe("retry loop client-abort handling", () => {
     let upstreamBodyCancelled = false;
     let upstreamBodyDrained = false;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url === "https://llmapi.blsc.cn/chat/completions") {
         sends += 1;
         return new Response(new ReadableStream<Uint8Array>({
@@ -307,7 +310,7 @@ describe("retry loop client-abort handling", () => {
     let sends = 0;
     let cancelInitiated = false;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url === "https://llmapi.blsc.cn/chat/completions") {
         sends += 1;
         return new Response(new ReadableStream<Uint8Array>({

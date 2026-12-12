@@ -1,3 +1,4 @@
+import { capturedInferenceUrl } from "./fixture-inference-dns";
 import { expect, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -142,7 +143,7 @@ export async function reserveIngressFixture(options: {
     restores.push(() => readSpy.mockRestore());
     globalThis.fetch = Object.assign(async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
       const request = new Request(input, init);
-      const url = new URL(request.url);
+      const url = capturedInferenceUrl(request);
       if (url.href === "https://chatgpt.com/backend-api/wham/usage") {
         counters.wham++;
         expect(request.headers.get("x-openai-codex-luna-reserve")).toBe("1");

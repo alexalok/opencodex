@@ -8,6 +8,7 @@
  * client stream and continues the conversation upstream, and an unrelated undeclared tool still
  * fails closed through the bridged stream.
  */
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { describe, expect, test } from "bun:test";
 import {
   appendBridgeSearchTurn,
@@ -39,6 +40,8 @@ import {
 } from "../../src/providers/request-pacing";
 import type { OcxConfig, OcxParsedRequest, OcxProviderConfig, ProviderWebSearchBridgeBackend, ProviderWebSearchBridgeConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns(["api.anthropic.com", "api.x.ai", "chatgpt.com", "cloudcode-pa.googleapis.com", "example.test", "imds.example.test", "ollama.com"]);
 
 /** One SSE event block without its blank-line delimiter. */
 function frame(type: string, payload: Record<string, unknown>): string {
@@ -1398,9 +1401,7 @@ describe("the reported turn, end to end through handleResponses", () => {
     let searches = 0;
     let leg = 0;
     globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
-      const url = typeof input === "string"
-        ? input
-        : input instanceof URL ? input.href : (input as Request).url;
+      const url = capturedInferenceUrl(input as RequestInfo | URL, init).href;
       if (url.includes("/api/web_search") || url.includes("api.exa.ai/search")) {
         searches += 1;
         searchUrls.push(url);
@@ -1455,8 +1456,8 @@ describe("the reported turn, end to end through handleResponses", () => {
   test("an explicit stallTimeoutSec also bounds a silent continuation leg (#8206)", async () => {
     const savedFetch = globalThis.fetch;
     let legs = 0;
-    globalThis.fetch = (async (input: unknown) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = capturedInferenceUrl(input, init).href;
       if (url.includes("/api/web_search")) {
         return Response.json({ results: [{ title: "Releases", url: "https://example.test/rel", content: "opencodex 2.50.0" }] });
       }
@@ -1580,9 +1581,7 @@ describe("the reported turn, end to end through handleResponses", () => {
     let searches = 0;
     const savedFetch = globalThis.fetch;
     globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
-      const url = typeof input === "string"
-        ? input
-        : input instanceof URL ? input.href : (input as Request).url;
+      const url = capturedInferenceUrl(input as RequestInfo | URL, init).href;
       if (url.includes("api.exa.ai/search")) {
         searches += 1;
         return new Response(JSON.stringify({

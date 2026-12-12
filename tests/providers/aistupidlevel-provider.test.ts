@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,6 +22,8 @@ import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
 import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
 import { removeTreeAfterBackgroundWork } from "../helpers/remove-tree";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
+
+useFixtureInferenceDns(["aistupidlevel.info"]);
 
 const originalFetch = globalThis.fetch;
 const baseUrl = "https://aistupidlevel.info/v1";
@@ -140,7 +143,7 @@ describe("AI Stupid Level text-only contract for pinned models", () => {
     resetVisionDescriptionCache();
     mainCalls = [];
     globalThis.fetch = (async (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
+      const url = capturedInferenceUrl(input, init);
       if (url.origin === "https://aistupidlevel.info") {
         if (url.pathname === "/v1/models") return Response.json({ object: "list", data: [{ id: PINNED, object: "model" }] });
         if (url.pathname === "/v1/chat/completions") {

@@ -102,7 +102,7 @@ trust changes. Those remain the separate dashboard/session workflows below.
 
 1. Pair the browser with the Hub through the dashboard pairing panel. Run the displayed
    `ocx gui pair --origin` command on the Hub and enter its one-time code; an automatically
-   bootstrapped local or Tailscale session may view status but cannot control Remote Workspace.
+   bootstrapped local session may view status but cannot control Remote Workspace.
 2. Open **Remote Workspace** in that paired Hub dashboard.
 3. Select **Create pairing code**.
 4. On Computer 2, change into the project directory you want to expose.

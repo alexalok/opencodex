@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { createPoolRetryHarness, POOL_RETRY_MODEL } from "../helpers/codex-pool-retry";
 import { waitForNativeMainStartupGate } from "../../src/codex/native-profile-startup";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
@@ -62,6 +63,8 @@ import { watchdogMs } from "../helpers/ci-watchdog";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { serverAuthConfig as config } from "../helpers/server-auth-config";
 import { POOL_RETRY_TEST_DIR, redirectCanonicalCodexTo } from "../helpers/pool-retry-harness";
+useFixtureInferenceDns(["chatgpt.com"]);
+
 const previousApiToken = process.env.OPENCODEX_API_AUTH_TOKEN;
 const previousOpencodexHome = process.env.OPENCODEX_HOME;
 const originalGlobalFetch = globalThis.fetch;
@@ -111,7 +114,7 @@ function poolProviders(): OcxConfig["providers"] {
 function stubModelDiscoveryFor(...origins: string[]): void {
   const allowed = new Set(origins);
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const requestUrl = capturedInferenceUrl(input, init).href;
     const url = new URL(requestUrl);
     if (allowed.has(url.origin) && url.pathname.endsWith("/models")) {
       return Promise.resolve(Response.json({ data: [] }));
@@ -1463,7 +1466,7 @@ describe("server local API auth", () => {
     });
     let whamRequests = 0;
     const matrixFetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-      const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const requestUrl = capturedInferenceUrl(input, init).href;
       const url = new URL(requestUrl);
       if (url.hostname === "chatgpt.com" && url.pathname.startsWith("/backend-api/wham/")) {
         whamRequests += 1;
@@ -1869,7 +1872,7 @@ describe("server local API auth", () => {
     process.env.OPENCODEX_API_AUTH_TOKEN = "dedicated-x-key";
     const outbound: Array<{ url: string; authorization: string | null }> = [];
     globalThis.fetch = (async (input, init) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const url = capturedInferenceUrl(input, init).href;
       outbound.push({ url, authorization: new Headers(init?.headers).get("authorization") });
       return new Response("unexpected", { status: 500 });
     }) as typeof fetch;
@@ -1931,7 +1934,7 @@ describe("server local API auth", () => {
     process.env.OPENCODEX_API_AUTH_TOKEN = "dedicated-x-key";
     const outbound: Array<{ url: string; authorization: string | null; accountId: string | null }> = [];
     globalThis.fetch = (async (input, init) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const url = capturedInferenceUrl(input, init).href;
       outbound.push({
         url,
         authorization: new Headers(init?.headers).get("authorization"),
@@ -3753,7 +3756,7 @@ describe("server local API auth", () => {
     // (with Location) instead of following into a dead-host rejection.
     const redirectTarget = "https://dead.invalid/x";
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const requestUrl = capturedInferenceUrl(input, init).href;
       const url = new URL(requestUrl);
       if (url.hostname === "chatgpt.com") {
         // The test would only reach this branch if the proxy wrongly followed
@@ -4051,7 +4054,7 @@ describe("server local API auth", () => {
     const upstreamAborted = new Promise<void>(resolve => { releaseAbort = resolve; });
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async (input, init) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const url = capturedInferenceUrl(input, init).href;
       if (url === "https://upstream.example/backend-api/codex/v1/responses") {
         return abortableSseUpstream(
           'event: response.created\ndata: {"type":"response.created"}\n\n', init?.signal, releaseAbort,

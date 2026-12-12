@@ -4,6 +4,7 @@
  * policy absent or on, the ladder hops exactly as before. Also the proactive case, where the first
  * failover target is already cooling down.
  */
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { clearComboSelectionState, clearComboTargetCooldowns, coolComboTarget } from "../../src/combos";
 import { clearKeyCooldowns } from "../../src/providers/key-failover";
@@ -16,6 +17,8 @@ import type { OcxConfig } from "../../src/types";
 import type { OcxFallbackConfig } from "../../src/types/fallback";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { chatSuccess } from "../helpers/combo-failover-upstream";
+
+useFixtureInferenceDns();
 
 const originalFetch = globalThis.fetch;
 let releaseSpendHome: (() => void) | undefined;
@@ -61,7 +64,7 @@ function config(fallback: OcxFallbackConfig | undefined, second = { provider: "b
 function upstream(): string[] {
   const hosts: string[] = [];
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
+    const url = capturedInferenceUrl(input, init);
     hosts.push(url.host);
     const body = init?.body ? JSON.parse(String(init.body)) as { model?: string } : {};
     if (url.host.startsWith("primary") && body.model === "model-primary") {
@@ -215,8 +218,8 @@ describe("a hop is recorded as taken only after its dispatch is admitted", () =>
   test("a later target refused by the send budget leaves no taken event", async () => {
     const budget = createRequestExecutionBudget();
     const hosts: string[] = [];
-    globalThis.fetch = (async (input: string | URL | Request) => {
-      hosts.push(new URL(input instanceof Request ? input.url : String(input)).host);
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      hosts.push(capturedInferenceUrl(input, init).host);
       budget.used = comboExecutionBudgetPolicy(2).maxTotalModelSends;
       return Response.json({ error: { message: "rate limited", type: "rate_limit_error" } }, { status: 429 });
     }) as typeof fetch;

@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,6 +16,8 @@ import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["api.x.ai", "example.invalid", "relay.example.com", "runtime.us-east-1.kiro.dev"]);
 
 const originalFetch = globalThis.fetch;
 const originalHome = process.env.OPENCODEX_HOME;
@@ -69,8 +72,8 @@ describe("sidecar prompt usage accounting", () => {
     test(`${sidecar}: accounts for Kiro sends with a ${cap}-send cap`, async () => {
       const retry = sidecar !== "none";
       let sends = 0;
-      globalThis.fetch = (async input => {
-        const url = input instanceof Request ? input.url : String(input);
+      globalThis.fetch = (async (input, init) => {
+        const url = capturedInferenceUrl(input, init).href;
         if (!/^https:\/\/runtime\.[a-z0-9-]+\.kiro\.dev\/$/.test(url)) {
           throw new Error("Unexpected network target blocked by sidecar usage fixture");
         }
@@ -143,8 +146,8 @@ describe("sidecar prompt usage accounting", () => {
 test("direct Kiro hosted search funds the answer after three searches", async () => {
   let sends = 0;
   let searches = 0;
-  globalThis.fetch = (async input => {
-    const url = input instanceof Request ? input.url : String(input);
+  globalThis.fetch = (async (input, init) => {
+    const url = capturedInferenceUrl(input, init).href;
     if (url === "https://api.exa.ai/search") {
       searches++;
       return Response.json({ results: [{ title: "Fixture", url: "https://example.invalid/", text: "Result" }] });
@@ -184,8 +187,8 @@ describe("direct generic HTTP sidecar send accounting", () => {
           maxAlternateTargetSends: 0, maxTargetTransitions: 0,
         });
         const usedAtDispatch: number[] = [];
-        globalThis.fetch = (async input => {
-          const url = input instanceof Request ? input.url : String(input);
+        globalThis.fetch = (async (input, init) => {
+          const url = capturedInferenceUrl(input, init).href;
           if (url !== "https://relay.example.com/v1/chat/completions") {
             throw new Error("Unexpected network target blocked by sidecar usage fixture");
           }
@@ -231,8 +234,8 @@ for (const attempts of [4, 20]) {
     const searchRounds = attempts === 20 ? 2 : 0;
     let sends = 0;
     let searches = 0;
-    globalThis.fetch = (async input => {
-      const url = input instanceof Request ? input.url : String(input);
+    globalThis.fetch = (async (input, init) => {
+      const url = capturedInferenceUrl(input, init).href;
       if (url === "https://api.exa.ai/search") {
         searches++;
         return Response.json({ results: [{ title: "Fixture", url: "https://example.invalid/", text: "Result" }] });

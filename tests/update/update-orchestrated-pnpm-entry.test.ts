@@ -1,3 +1,4 @@
+import { registryPackageManifest } from "../helpers/registry-package-manifest";
 import { expect, test } from "bun:test";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -40,8 +41,7 @@ test.skipIf(process.platform === "win32")("pnpm child reports unchanged active t
       '    writeFileSync(process.env.OCX_FIXTURE_STOP_BOUNDARY, "reached");\n    // Never replace package files under a live proxy');
     if (instrumented === launcherSource) throw new Error("stop boundary injection point missing");
     writeFileSync(launcher, instrumented);
-    const manifest = JSON.parse(readFileSync(repoPath("package.json"), "utf8")); manifest.version = "2.0.0";
-    writeFileSync(join(pkg, "package.json"), JSON.stringify(manifest));
+    writeFileSync(join(pkg, "package.json"), registryPackageManifest("2.0.0"));
     cpSync(repoPath("node_modules"), join(pkg, "node_modules"), { recursive: true, verbatimSymlinks: true });
     writeFileSync(join(group, "node_modules/.modules.yaml"), "layoutVersion: 5\n");
     writeFileSync(join(home, "config.json"), JSON.stringify({ port: 1 }));

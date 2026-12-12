@@ -44,7 +44,7 @@ test("real loopback bootstrap stays read-only until a local pairing grant establ
   expect(automatic.issuance).toBe("loopback");
   const grant = createGuiPairingGrant(url.origin, config, state);
   const paired = consumeGuiPairingGrant(new Request(bootstrap, { method: "POST" }), { grant: grant.grant }, config, state, Date.now(),
-    { ingress: "public", peerAddress: "127.0.0.1", tailscaleUser: null, browserOrigin: url.origin });
+    { ingress: "public", peerAddress: "127.0.0.1", browserOrigin: url.origin });
   expect(paired && "token" in paired).toBe(true);
   const sessionControl = createManagementSessionControl(state);
   for (const [session, authorized] of [[automatic, false], [paired as GuiSessionBootstrap, true]] as const) {
@@ -253,7 +253,7 @@ test("Desktop grants are purpose/origin bound, one use, and cannot mint a genera
   const grant = createGuiPairingGrant("http://localhost:10100", io.config, io.state, Date.now(), true);
   expect(consumeGuiPairingGrant(new Request("http://localhost:10100/opencodex-session", { method: "POST", headers: {
     host: "localhost:10100", Origin: "http://localhost:10100",
-  } }), { grant: grant.grant }, io.config, io.state, Date.now(), { ingress: "public", peerAddress: "127.0.0.1", tailscaleUser: null, browserOrigin: "http://localhost:10100" })).toBeNull();
+  } }), { grant: grant.grant }, io.config, io.state, Date.now(), { ingress: "public", peerAddress: "127.0.0.1", browserOrigin: "http://localhost:10100" })).toBeNull();
   expect(other.control.authorizeLocalDesktop!(other.request("authorization", { grant: grant.grant }), other.config, grant.grant)).toBe(false);
   expect((await io.dispatch(io.request("authorization", { grant: grant.grant }))).status).toBe(200);
   expect((await io.dispatch(io.request("authorization", { grant: grant.grant }))).status).toBe(403);
@@ -284,7 +284,7 @@ test("Desktop authorization preserves an existing local pairing's independent pr
   const state: Extract<ManagementAuthState, { available: true }> = { available: true, token: "fixture-admin", source: "environment", sessions: new Map(), pairingGrants: new Map() };
   const origin = "http://127.0.0.1:10100", grant = createGuiPairingGrant(origin, cfg, state);
   const bootstrap = consumeGuiPairingGrant(new Request(origin + "/opencodex-session", { method: "POST", headers: { host: "127.0.0.1:10100", Origin: origin } }),
-    { grant: grant.grant }, cfg, state, Date.now(), { ingress: "public", peerAddress: "127.0.0.1", tailscaleUser: null, browserOrigin: origin });
+    { grant: grant.grant }, cfg, state, Date.now(), { ingress: "public", peerAddress: "127.0.0.1", browserOrigin: origin });
   if (!bootstrap || "allowed" in bootstrap) throw new Error("fixture pairing refused");
   const req = new Request(origin + "/api/codex/desktop-compatibility/authorization", { method: "POST", headers: {
     host: "127.0.0.1:10100", Origin: origin, "x-opencodex-api-key": bootstrap.token, "x-opencodex-gui-origin": origin, "x-opencodex-csrf-token": bootstrap.csrfToken,

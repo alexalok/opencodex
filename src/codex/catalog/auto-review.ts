@@ -497,6 +497,11 @@ export function resolveAutoReviewOverrideSelector(
   return model.length > 0 ? model : undefined;
 }
 
+/** Effective root reviewer shared by catalog finalization and hub revision tracking. */
+export function effectiveRootAutoReviewModel(config?: Pick<OcxConfig, "autoReviewOverride">): string | null {
+  return resolveAutoReviewOverrideSelector(config) ?? readConfiguredAutoReviewModel();
+}
+
 /** Apply the root Codex auto-review selector after the final catalog merge. */
 export function finalizeAutoReviewModelOverride(
   models: RawEntry[] | undefined,
@@ -507,7 +512,7 @@ export function finalizeAutoReviewModelOverride(
     models.filter(entry => !isCodexControlPlaneModel(entry.slug)),
     sourceModels.filter(entry => !isCodexControlPlaneModel(entry.slug)),
   );
-  const rootValue = resolveAutoReviewOverrideSelector(config) ?? readConfiguredAutoReviewModel();
+  const rootValue = effectiveRootAutoReviewModel(config);
   if (config && configHasProviderAutoReview(config)) {
     return applyConfiguredAutoReviewModelOverride(models, rootValue, config, sourceModels);
   }

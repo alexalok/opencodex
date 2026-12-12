@@ -1,5 +1,6 @@
+import { registryPackageManifest } from "../helpers/registry-package-manifest";
 import { expect, test } from "bun:test";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -61,8 +62,7 @@ test.skipIf(process.platform === "win32")("the Node launcher's npm apply refusal
   try {
     cpSync(repoPath("src"), join(pkg, "src"), { recursive: true });
     cpSync(repoPath("bin"), join(pkg, "bin"), { recursive: true });
-    const manifest = JSON.parse(readFileSync(repoPath("package.json"), "utf8")); manifest.version = "2.0.0";
-    writeFileSync(join(pkg, "package.json"), JSON.stringify(manifest));
+    writeFileSync(join(pkg, "package.json"), registryPackageManifest("2.0.0"));
     symlinkSync(repoPath("node_modules"), join(pkg, "node_modules"));
     writeFileSync(join(home, "config.json"), JSON.stringify({ port: 1 }));
     const executable = Bun.which("node"); if (!executable) throw new Error("Node required");

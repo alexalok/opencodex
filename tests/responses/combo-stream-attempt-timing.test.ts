@@ -8,6 +8,7 @@
  *    attempt is timed from the rotation, so the request's attempt durations never add up to more
  *    time than the request took.
  */
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { clearComboSelectionState, clearComboTargetCooldowns } from "../../src/combos";
 import { clearKeyCooldowns } from "../../src/providers/key-failover";
@@ -17,6 +18,8 @@ import { createTranslatorBudget } from "../../src/lib/translator-budget";
 import { noteProviderAttemptSend, type RequestLogContext } from "../../src/server/request-log";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns();
 
 const originalFetch = globalThis.fetch;
 let releaseSpendHome: (() => void) | undefined;
@@ -128,8 +131,8 @@ async function deltaArrivals(response: Response): Promise<number[]> {
 describe("combo failover streaming", () => {
   test("the surviving target's deltas reach the client at the upstream's pace", async () => {
     const emitted: number[] = [];
-    globalThis.fetch = (async (input: string | URL | Request) => {
-      const host = new URL(input instanceof Request ? input.url : String(input)).host;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const host = capturedInferenceUrl(input, init).host;
       return host.startsWith("bad") ? rateLimited() : pacedResponsesStream(emitted);
     }) as typeof fetch;
     const response = await run(comboConfig({ bad: provider("bad"), good: provider("good") }, ["bad", "good"]), { model: "", provider: "" });

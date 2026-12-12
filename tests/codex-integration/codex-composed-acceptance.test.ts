@@ -284,6 +284,8 @@ class Fixture {
       port: 0,
       hostname: "127.0.0.1",
       syncResumeHistory: false,
+      // CLI children own synthetic auth files. Never start the installed Codex app-server for them.
+      nativeMainRefresh: "opencodex",
       claudeCode: { systemEnv: false },
       providers: {
         fixture: {

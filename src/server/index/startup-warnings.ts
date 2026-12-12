@@ -279,7 +279,10 @@ export function warnPlaintextV2AgentMessagesStartup(
   console.warn("   This depends on undocumented ChatGPT and Codex behavior; it does not decrypt existing tasks.");
 }
 
-export function logProxyEndpoints(actualPort: number): void {
+export function logProxyEndpoints(actualPort: number, config: Pick<OcxConfig, "runtimeRole" | "remoteGui">): void {
+  if (config.runtimeRole === "hub" && config.remoteGui?.allowedTailscaleUsers?.length) {
+    console.warn("[hub] remoteGui.allowedTailscaleUsers is retired. Pair remote dashboards with ocx gui pair --origin <dashboard-origin>.");
+  }
   console.log(`🚀 opencodex proxy running on http://localhost:${actualPort}`);
   console.log(`   POST /v1/responses → provider translation`);
   console.log(`   POST /v1/chat/completions → OpenAI-compatible clients`);

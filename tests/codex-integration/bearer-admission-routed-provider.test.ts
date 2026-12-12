@@ -22,6 +22,10 @@ import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
 import { resetVisionDescriptionCache } from "../../src/vision";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns(["chatgpt.com", "api.openai.com"]);
+
 // Every case starts a real server; on Windows its config-dir ACL work alone can exceed 5 s.
 setDefaultTimeout(SERVER_BUDGET_MS);
 import { saveCodexAccountCredential } from "../../src/codex/account-store";
@@ -116,7 +120,7 @@ function mixedConfig(): OcxConfig {
       },
       gateway: {
         adapter: "openai-chat",
-        baseUrl: "https://gateway.example.com/v1",
+        baseUrl: "https://gateway.example/v1",
         authMode: "key",
         apiKey: ROUTED_KEY,
         models: ["gateway-model"],
@@ -218,7 +222,8 @@ beforeEach(() => {
     const raw = input instanceof Request ? input.url : String(input);
     const url = new URL(raw);
     const headers = new Headers(input instanceof Request ? input.headers : init?.headers);
-    if (url.hostname === "gateway.example.com") {
+    const host = headers.get("host") ?? url.hostname;
+    if (host === "gateway.example") {
       routedAuth.push(headers.get("authorization"));
       return Response.json({
         id: "chatcmpl_2132",
@@ -228,7 +233,7 @@ beforeEach(() => {
         choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
       });
     }
-    if (url.hostname === "chatgpt.com" || url.hostname === "api.openai.com") {
+    if (host === "chatgpt.com" || host === "api.openai.com") {
       nativeAuth.push(headers.get("authorization"));
       nativeAccountIds.push(headers.get("chatgpt-account-id"));
       return Response.json({ id: "resp_2132", object: "response", status: "completed", output: [] });
@@ -1017,7 +1022,7 @@ describe("bearer admission is not reused as a Cursor upstream credential", () =>
       if (scenario === "noncanonical-openai") {
         // Keep the reserved OpenAI row absent; a custom forward provider is valid config
         // but is not authority to inject stored ChatGPT credentials into a sidecar.
-        config.providers.mirror = { adapter: "openai-responses", authMode: "forward", baseUrl: "https://mirror.example.com/v1" };
+        config.providers.mirror = { adapter: "openai-responses", authMode: "forward", baseUrl: "https://mirror.example/v1" };
         delete config.providers.openai;
       }
       const search = scenario.startsWith("search-");
@@ -1150,7 +1155,7 @@ describe("bearer admission is not reused as a Cursor upstream credential", () =>
       const sidecar: Array<{ authorization: string | null; account: string | null; claimed: boolean }> = [];
       globalThis.fetch = (async (input, init) => {
         const url = new URL(input instanceof Request ? input.url : String(input));
-        if (url.hostname === "chatgpt.com") {
+        if ((new Headers(init?.headers).get("host") ?? url.hostname) === "chatgpt.com") {
           // Pool admission can probe quota independently of the vision helper.
           if (url.pathname === "/backend-api/wham/usage") return Response.json({
             rate_limit: { allowed: true, limit_reached: false,
@@ -1816,7 +1821,7 @@ describe("an admission bearer never reaches a canonical ChatGPT transport, whate
     globalThis.fetch = (async (input, init) => {
       const raw = input instanceof Request ? input.url : String(input);
       const headers = new Headers(input instanceof Request ? input.headers : init?.headers);
-      if (new URL(raw).hostname === "chatgpt.com") {
+      if ((headers.get("host") ?? new URL(raw).hostname) === "chatgpt.com") {
         nativeAuth.push(headers.get("authorization"));
         signalUpstreamStarted();
         await upstreamGate;

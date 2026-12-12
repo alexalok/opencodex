@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,6 +9,8 @@ import type { RequestLogContext } from "../../src/server/request-log";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["opencode.ai", "other.example.test"]);
 
 const originalFetch = globalThis.fetch;
 const originalOpenCodexHome = process.env.OPENCODEX_HOME;
@@ -182,7 +185,7 @@ describe("Console destination and translated recovery controls", () => {
     const cfg = config();
     cfg.providers.go!.baseUrl = "https://opencode.ai/zen/go/v1?tenant=fixture";
     const outbound: string[] = [];
-    globalThis.fetch = (async input => { outbound.push(String(input)); return refusal(); }) as typeof fetch;
+    globalThis.fetch = (async (input, init) => { outbound.push(capturedInferenceUrl(input, init).href); return refusal(); }) as typeof fetch;
     const response = await handleResponses(request(), cfg, { model: "", provider: "" });
     expect(response.status).toBe(400);
     expect(outbound).toHaveLength(1);
@@ -197,7 +200,7 @@ describe("Console destination and translated recovery controls", () => {
       chatCompletionsPath: "/unrelated",
     };
     const outbound: string[] = [];
-    globalThis.fetch = (async input => { outbound.push(String(input)); return refusal(); }) as typeof fetch;
+    globalThis.fetch = (async (input, init) => { outbound.push(capturedInferenceUrl(input, init).href); return refusal(); }) as typeof fetch;
     const response = await handleResponses(request(false, "opencode-go"), cfg, { model: "", provider: "" });
     expect(response.status).toBe(400);
     // Canonical row names normalize their base URL. A configured send path survives
@@ -210,7 +213,7 @@ describe("Console destination and translated recovery controls", () => {
     const cfg = config();
     cfg.providers["opencode-go"] = { ...cfg.providers.go!, baseUrl: "https://other.example.test/v1" };
     const outbound: string[] = [];
-    globalThis.fetch = (async input => { outbound.push(String(input)); return refusal(); }) as typeof fetch;
+    globalThis.fetch = (async (input, init) => { outbound.push(capturedInferenceUrl(input, init).href); return refusal(); }) as typeof fetch;
     const response = await handleResponses(request(false, "opencode-go"), cfg, { model: "", provider: "" });
     expect(response.status).toBe(400);
     expect(outbound).toEqual([

@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { expect, test } from "bun:test";
 import { createRequestExecutionBudget } from "../../src/lib/request-execution-budget";
 import { registerUpstreamRewriter } from "../../src/plugins/upstream-hooks";
@@ -9,6 +10,8 @@ import { routeModel } from "../../src/router";
 import type { AdapterRequest, ProviderAdapter } from "../../src/adapters/base";
 import type { OcxConfig, OcxParsedRequest } from "../../src/types";
 import { completion, credential, fixture, image413, imageToolCall, providerName, target } from "../helpers/anthropic-image-413-fixture";
+
+useFixtureInferenceDns(["anthropic-image.example.test", "other-image.example.test", "api.anthropic.com", "api.x.ai"]);
 
 for (const lane of ["direct", "search", "media"] as const) {
   test(`image-context recovery uses the same credential and destination through the ${lane} path`, async () => {
@@ -51,6 +54,7 @@ for (const field of ["apiKey", "baseUrl"] as const) for (const during of ["refus
     expect(result.sent).toHaveLength(during === "refusal" ? 1 : 2);
   });
 }
+
 
 test("image-context recovery needs budget for both summary and resend before it starts", async () => {
   const budget = createRequestExecutionBudget({ maxTotalModelSends: 2, baseSendAllowance: 2,

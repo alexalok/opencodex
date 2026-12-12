@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,6 +29,8 @@ import type { OcxConfig } from "../../src/types";
  * are asserted against one expectation because a client cannot tell them apart: it sent one
  * turn and the turn may already have executed, whichever endpoint carried it.
  */
+useFixtureInferenceDns(["replay-refusal-parity.example.test", "replay-combo-first.example.test", "replay-combo-second.example.test"]);
+
 const UPSTREAM_HOST = "replay-refusal-parity.example.test";
 const originalFetch = globalThis.fetch;
 let testDir = "";
@@ -101,9 +104,7 @@ async function sendWithClientRetries(
 function countingUpstream(answer: () => Response): () => number {
   let sends = 0;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === "string" ? input
-      : input instanceof URL ? input.href
-        : input.url;
+    const url = capturedInferenceUrl(input, init).href;
     if (!url.includes(UPSTREAM_HOST)) return originalFetch(input as RequestInfo, init);
     sends += 1;
     return answer();
@@ -265,7 +266,7 @@ test("a combo refuses replay after a spent replacement's zero-output stream fail
   let firstSends = 0;
   let secondSends = 0;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const url = capturedInferenceUrl(input, init).href;
     if (url.includes(COMBO_FIRST_HOST)) {
       firstSends += 1;
       if (firstSends === 1) preHeaderReset();
@@ -302,7 +303,7 @@ test("a combo keeps a spent replacement's zero-output context overflow", async (
   let firstSends = 0;
   let secondSends = 0;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const url = capturedInferenceUrl(input, init).href;
     if (url.includes(COMBO_FIRST_HOST)) {
       firstSends += 1;
       if (firstSends === 1) preHeaderReset();
@@ -391,7 +392,7 @@ test.each([
   let firstSends = 0;
   let secondSends = 0;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const url = capturedInferenceUrl(input, init).href;
     if (url.includes(COMBO_FIRST_HOST)) {
       firstSends += 1;
       // The first send leaves and resets before any header; the granted replacement is answered.

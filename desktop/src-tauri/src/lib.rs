@@ -328,8 +328,12 @@ pub fn run() {
             MacosLauncher::LaunchAgent,
             Some(vec![startup::AUTOSTART_FLAG]),
         ))
-        .plugin(tauri_plugin_shell::init())
-        .plugin(tauri_plugin_updater::Builder::new().build());
+        .plugin(tauri_plugin_shell::init());
+    let builder = if updater::registry_updates_enabled() {
+        builder.plugin(tauri_plugin_updater::Builder::new().build())
+    } else {
+        builder
+    };
 
     // macOS is the one platform where the event loop cannot enforce D2 on its own: Tauri's default
     // menu carries a predefined Quit wired to Cocoa's terminate:, and the pinned tao raises no

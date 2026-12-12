@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, readdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +14,8 @@ import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { compactionRequest, completedPayload, drainCompactionResponseState,
   installCompactionRoutingAclFixture, jsonResponse, keyProviderConfig,
   removeCompactionFixture, sseResponse } from "../helpers/compaction-routing-fixtures";
+
+useFixtureInferenceDns(["chatgpt.com"]);
 
 const originalFetch = globalThis.fetch;
 const previousHome = process.env.OPENCODEX_HOME;

@@ -1,6 +1,9 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { expect, test } from "bun:test";
 import baseline from "../fixtures/anthropic-continuation-spend-dev.json";
 import { completion, fixture } from "../helpers/anthropic-image-413-fixture";
+
+useFixtureInferenceDns(["anthropic-image.example.test", "api.anthropic.com", "api.x.ai"]);
 
 for (const stream of [false, true]) {
   for (const outcome of ["success", "unmetered400", "metered400"] as const) {

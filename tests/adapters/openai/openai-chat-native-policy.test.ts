@@ -20,6 +20,10 @@ import { removeTreeWithRetry } from "../../helpers/remove-tree";
 
 const PROVIDER_NAME = "native-tier-fixture";
 const MODEL_ID = "model";
+import { useFixtureInferenceDns } from "../../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns();
+
 const originalFetch = globalThis.fetch;
 let releaseSpendHome: (() => void) | undefined;
 const takeSpendHome = (): void => {
@@ -41,7 +45,7 @@ afterEach(() => {
 function provider(overrides: Partial<OcxProviderConfig> = {}): OcxProviderConfig {
   return {
     adapter: "openai-chat",
-    baseUrl: "https://native-tier.example.test/v1",
+    baseUrl: "https://native-tier.example/v1",
     authMode: "key",
     apiKey: "sk-test",
     ...overrides,

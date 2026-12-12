@@ -72,12 +72,12 @@ export function prepareInjectionSpendHome(): void {
 type InjectionClientOptions = { requestHeaders?: HeadersInit; admission?: DataPlaneAdmission };
 export function injectionClient(fields: Frame = {}, settings = injectionConfig(), credential = "test", options: InjectionClientOptions = {}) {
   prepareInjectionSpendHome();
-  const { requestHeaders, admission } = options;
+  const { requestHeaders, admission = { kind: "loopback", source: "loopback" } } = options;
   const handler = createWebsocketHandler({ config: settings, deps: {} } as ServeOptionsContext);
   const sent: Frame[] = [];
   const headers = new Headers({ authorization: `Bearer ${credential}`, "thread-id": `injection-fixture-${++nextId}`, "openai-beta": "fixture_beta=v1" });
   new Headers(requestHeaders).forEach((value, name) => headers.set(name, value));
-  const ws = { readyState: 1, data: { headers, ...(admission ? { admission } : {}) } as WsData,
+  const ws = { readyState: 1, data: { headers, admission } as WsData,
     send: (text: string) => { sent.push(JSON.parse(text)); return 1; }, close() { handler.close(ws, 1000, "fixture close"); },
   } as unknown as ServerWebSocket<WsData>;
   const send = (frame: Frame) => handler.message(ws, JSON.stringify(frame));

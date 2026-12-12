@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { clearComboSelectionState, clearComboTargetCooldowns } from "../../src/combos";
 import { providerConfigSeed } from "../../src/providers/derive";
@@ -10,6 +11,8 @@ import { handleChatCompletions } from "../../src/server/chat-completions";
 import { handleClaudeMessages } from "../../src/server/claude-messages";
 import type { OcxConfig, OcxProviderConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns(["opencode.ai", "opencode.ai.evil.test"]);
 
 const MUSE_MODEL = "muse-spark-1.3-contributor";
 const CHAT_MODEL = "glm-5.2";
@@ -96,7 +99,7 @@ async function captureRequest(input: {
   const model = input.model ?? MUSE_MODEL;
   const requests: Array<{ url: string; headers: Headers }> = [];
   globalThis.fetch = (async (requestInput: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(requestInput);
+    const url = capturedInferenceUrl(requestInput, init).href;
     requests.push({ url, headers: new Headers(init?.headers) });
     return upstreamResponse(url, input.claude);
   }) as typeof fetch;
@@ -175,7 +178,7 @@ describe("OpenCode Go session affinity (#3344)", () => {
         clearComboTargetCooldowns();
         const requests: Array<{ url: string; headers: Headers }> = [];
         globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-          const url = String(input);
+          const url = capturedInferenceUrl(input, init).href;
           requests.push({ url, headers: new Headers(init?.headers) });
           if (url.startsWith("https://other.example")) {
             return Response.json({ error: { message: "model retired", code: "model_not_found" } }, { status: 404 });
@@ -241,9 +244,9 @@ describe("OpenCode Go session affinity (#3344)", () => {
       clearComboTargetCooldowns();
       const requests: Headers[] = [];
       globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-        expect(String(input)).toBe("https://other.example/v1/responses");
+        expect(capturedInferenceUrl(input, init).href).toBe("https://other.example/v1/responses");
         requests.push(new Headers(init?.headers));
-        return upstreamResponse(String(input));
+        return upstreamResponse(capturedInferenceUrl(input, init).href);
       }) as typeof fetch;
       const config = {
         providers: {

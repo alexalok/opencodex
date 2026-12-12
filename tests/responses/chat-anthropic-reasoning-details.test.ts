@@ -7,6 +7,7 @@
  * ingress against a stubbed Messages endpoint, on the bridge converter and on the direct encoder,
  * streaming and not.
  */
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,6 +25,8 @@ import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { createTestTranslatorBudget } from "../helpers/translator-budget";
 
 type Item = Record<string, unknown>;
+useFixtureInferenceDns(["anthropic.example.test", "api.anthropic.com", "chat.example.test"]);
+
 const originalFetch = globalThis.fetch;
 const originalHome = process.env.OPENCODEX_HOME;
 const MODEL = "claude-sonnet-4-5";
@@ -125,7 +128,7 @@ function upstreamTurn(step: number, stream: boolean, options: { redacted?: boole
 function transport(baseUrl: string, enforce: boolean, answer: (step: number, stream: boolean) => Response) {
   const bodies: Item[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = input instanceof Request ? input.url : String(input);
+    const url = capturedInferenceUrl(input, init).href;
     if (url !== `${baseUrl}/v1/messages`) throw new Error(`Unexpected network target blocked: ${url}`);
     const body = JSON.parse(String(init?.body)) as Item;
     bodies.push(body);
@@ -328,7 +331,7 @@ describe("Anthropic reasoning state stays off the native Chat lane to other prov
   function chatTransport(): Item[] {
     const bodies: Item[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url !== `${CHAT_BASE}/chat/completions`) throw new Error(`Unexpected network target blocked: ${url}`);
       const body = JSON.parse(String(init?.body)) as Item;
       bodies.push(body);

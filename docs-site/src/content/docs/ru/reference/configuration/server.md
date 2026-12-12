@@ -50,6 +50,8 @@ native-provider history.
 
 Привязка по умолчанию `127.0.0.1` ограничена loopback. Вне loopback, например на `0.0.0.0`, запросы моделей требуют клиентского ключа из `config.apiKeys` или общего токена данных. Маршруты управления `/api/*` используют отдельный `OPENCODEX_ADMIN_AUTH_TOKEN` или созданный токен администратора, в том числе на loopback. Учётные данные плоскости данных не дают доступа к управлению; не передавайте токен администратора модельному клиенту.
 
+Для клиента хаба (включая Remote Link) установка, восстановление и обновление службы игнорируют `OPENCODEX_API_AUTH_TOKEN` с предупреждением, если его отпечаток отличается от сохранённого, а файл `service-api-token` соответствует ему. Без подходящего файла операция прекращается: восстановите выданный хабом ключ или подключитесь заново. Значения токенов не выводятся; приоритет для standalone/hub не меняется.
+
 ```bash
 export OPENCODEX_API_AUTH_TOKEN="your-secret-token"
 ocx start
@@ -256,7 +258,9 @@ opencodex. Перед использованием прогоните soak-test 
 
 ## Ключи Remote Hub и значения по умолчанию
 
-`runtimeRole` по умолчанию равен `standalone`. Hub использует `hub.managementPublicOrigin`, loopback-only `hub.managementIngress` (`enabled:false`, если отсутствует) и точные `remoteGui.allowedTailscaleUsers` (пустой список, если отсутствует). Ключ клиента хранится в `service-api-token`, не в `config.json`; во время ротации может появиться `service-api-token.prev`. Статистика не зеркалируется.
+`runtimeRole` по умолчанию равен `standalone`. Hub использует `hub.managementPublicOrigin`, loopback-only `hub.managementIngress` (`enabled:false`, если отсутствует). Ключ клиента хранится в `service-api-token`, не в `config.json`; во время ротации может появиться `service-api-token.prev`. Статистика не зеркалируется.
+
+Поле `remoteGui.allowedTailscaleUsers` сохранено для совместимости со старыми конфигурациями. Записи в нём не дают доступа, поле можно удалить. На хабе выполните `ocx gui pair --origin <dashboard-origin>`, указав точный HTTPS-источник панели. Введите одноразовый код в этом браузере.
 
 `remoteGui.allowInsecureHttp` — устаревший no-op, оставленный только для загрузки старых файлов со строгой схемой. Удалите его из конфигурации: pairing grants принимаются лишь через loopback или аутентифицированный HTTPS, а значение `true` не включает pairing по открытому HTTP.
 

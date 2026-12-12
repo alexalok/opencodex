@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { waitForProviderRequestSlot, withProviderRequestSlot } from "../../src/providers/request-pacing";
 import { pacingHeaderDeadline } from "../../src/web-search/header-deadline";
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
@@ -32,6 +33,8 @@ import { createSpendReservationLedger, DEFAULT_SPEND_RESERVATION_POLICY } from "
 import { createRequestSpendTracker } from "../../src/server/responses/request-spend";
 import { SendBudgetExhaustedError } from "../../src/lib/upstream-retry";
 import { providerFetch } from "../../src/server/responses/fetch-helpers";
+
+useFixtureInferenceDns(["zed-proxy.example.test", "cloud.zed.dev"]);
 
 const originalFetch = globalThis.fetch;
 
@@ -247,7 +250,7 @@ describe("Zed Hosted AI provider", () => {
     });
     expect(usedAtPublication).toEqual([1]);
     expect(response.ok).toBe(true);
-    expect(completionRequest?.url).toBe("https://cloud.zed.dev/completions");
+    expect(capturedInferenceUrl(completionRequest!).href).toBe("https://cloud.zed.dev/completions");
     expect(completionRequest?.headers.get("authorization")).toBe("Bearer llm-token-1");
     expect(await completionRequest?.clone().text()).toBe(request.body);
   });
@@ -919,8 +922,8 @@ describe("Zed inference send accounting", () => {
     const physical: Array<{ ordinal: number; recovery?: string }> = [];
     let completions = 0;
     const result = adapter.fetchResponse!(request, { sendBudget: budget, onPhysicalSend: send => physical.push(send),
-      executor: (async (input) => {
-        const url = String(input);
+      executor: (async (input, init) => {
+        const url = capturedInferenceUrl(input, init).href;
         calls.push(url);
         if (new URL(url).pathname === "/client/llm_tokens") return jsonResponse({ token: "llm-token-2" });
         expect(url).toBe("https://zed-proxy.example.test/v1/completions");

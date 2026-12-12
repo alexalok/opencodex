@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import * as destinationPolicy from "../../src/lib/destination-policy";
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +15,8 @@ import type { RequestLogContext } from "../../src/server/request-log";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeCompactionFixture } from "../helpers/compaction-routing-fixtures";
+
+useFixtureInferenceDns();
 
 const NAME = "native-chat-pacing";
 const KEYS = ["fixture-key-alpha", "fixture-key-beta", "fixture-key-gamma"];
@@ -29,7 +33,7 @@ beforeEach(() => {
   seen = [];
   clearKeyCooldowns(); forgetApiKeyRotationCursor(); resetProviderRequestPacingForTest();
   globalThis.fetch = (async (input, init) => {
-    seen.push({ key: new Headers(init?.headers).get("authorization"), url: String(input), body: JSON.parse(String(init?.body)) });
+    seen.push({ key: new Headers(init?.headers).get("authorization"), url: capturedInferenceUrl(input, init).href, body: JSON.parse(String(init?.body)) });
     return Response.json({ id: "chatcmpl-key-selection", object: "chat.completion", choices: [{ index: 0, message: { role: "assistant", content: "fixture reply" }, finish_reason: "stop" }] });
   }) as typeof fetch;
 });
@@ -199,7 +203,7 @@ for (const statusCode of [401, 429]) test(`chat wire override ${statusCode} does
   const config = fixture();
   config.providers[NAME]!.headers = { Authorization: "Bearer fixture-key-override" };
   globalThis.fetch = (async (input, init) => {
-    seen.push({ key: new Headers(init?.headers).get("authorization"), url: String(input), body: JSON.parse(String(init?.body)) });
+    seen.push({ key: new Headers(init?.headers).get("authorization"), url: capturedInferenceUrl(input, init).href, body: JSON.parse(String(init?.body)) });
     return Response.json({ error: { type: statusCode === 401 ? "authentication_error" : "rate_limit_error", message: "fixture overridden credential refusal" } }, { status: statusCode });
   }) as typeof fetch;
   const result = await start(config, new AbortController());
@@ -215,7 +219,7 @@ test("chat owned 401 rotates the rejected distributed credential before output",
   const reply = globalThis.fetch;
   globalThis.fetch = (async (input, init) => {
     if (seen.length === 0) {
-      seen.push({ key: new Headers(init?.headers).get("authorization"), url: String(input), body: JSON.parse(String(init?.body)) });
+      seen.push({ key: new Headers(init?.headers).get("authorization"), url: capturedInferenceUrl(input, init).href, body: JSON.parse(String(init?.body)) });
       return Response.json({ error: { type: "authentication_error", message: "fixture selected credential refusal" } }, { status: 401 });
     }
     return reply(input, init);
@@ -240,7 +244,7 @@ for (const statusCode of [401, 429]) for (const rewrite of ["credential", "desti
     const reply = globalThis.fetch;
     globalThis.fetch = (async (input, init) => {
       if (seen.length) return reply(input, init);
-      seen.push({ key: new Headers(init?.headers).get("authorization"), url: String(input), body: JSON.parse(String(init?.body)) });
+      seen.push({ key: new Headers(init?.headers).get("authorization"), url: capturedInferenceUrl(input, init).href, body: JSON.parse(String(init?.body)) });
       return Response.json({ error: { type: "upstream_error", message: "fixture refusal" } }, { status: statusCode });
     }) as typeof fetch;
     try {
@@ -300,3 +304,17 @@ for (const cancel of [false, true]) test(`active manual key switch readmits the 
     noLeaks(config);
   } finally { abort.abort(); heldA.release(); heldB.release(); await pending.catch(() => undefined); }
 }, 10_000);
+
+test("chat refuses a key revoked while resolving the gateway", async () => {
+  const config = fixture();
+  let resolved = false;
+  spyOn(destinationPolicy, "resolvePublicAddresses").mockImplementationOnce(async () => {
+    resolved = true;
+    delete config.providers[NAME];
+    return { hostname: "gateway.example", addresses: [{ address: "203.0.113.8", family: 4 }], privateNetwork: false };
+  });
+  const result = await start(config, new AbortController());
+  expect(resolved).toBe(true);
+  expect(result.response.ok).toBe(false);
+  expect(seen).toHaveLength(0);
+});

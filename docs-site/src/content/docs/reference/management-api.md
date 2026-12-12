@@ -46,9 +46,7 @@ Each session lasts five minutes and is bound to the exact dashboard origin. Safe
 match that origin. Unsafe methods also require the browser `Origin` and the session's CSRF token.
 
 When data-plane authentication is required, which includes remote binds, the loopback bootstrap
-does not mint a session. A remote dashboard gets a 12-hour session only through a trusted Tailscale
-identity (`remoteGui.allowedTailscaleUsers` on the Tailscale management ingress) or a one-use
-pairing grant; each authorized request extends it. Otherwise a remote operator authenticates with
+does not mint a session. A remote dashboard gets a 12-hour session through a one-use pairing grant. Each authorized request extends it. Otherwise a remote operator authenticates with
 the raw admin token, and the dashboard asks for it again after a reload because the session lives
 only in page memory. See [Remote hub](/guides/remote-hub/).
 
@@ -252,7 +250,7 @@ completes.
 
 Each GET combo includes a `revision` string. Send it as the optional top-level `ifRevision` in PUT to protect an edit or rename; a changed or deleted source, or a rename destination that already exists, returns HTTP 409 with code `combo_revision_conflict` without writing. Successful PUT responses include the new `revision` in `combo`. Omitting `ifRevision` keeps unconditional saves. Send `ifAbsent: true` instead to create a combo only when no combo with that `id` exists; an existing one returns the same 409 without writing. `ifAbsent` cannot be combined with `ifRevision` or `renameFrom`.
 
-All three suggestion operations (`GET /api/combo-suggestions`, `PUT /api/combo-suggestions`, and `POST /api/combo-suggestions/save`) require a dashboard session issued through local bootstrap, verified Tailscale identity, or pairing. Admin credentials and remembered sessions receive a 403.
+All three suggestion operations (`GET /api/combo-suggestions`, `PUT /api/combo-suggestions`, and `POST /api/combo-suggestions/save`) require a dashboard session issued through local bootstrap or operator pairing. Admin credentials and remembered sessions receive a 403.
 
 See [Combos](/guides/combos/) for target strategies, cooldowns, aliases, and routing failures.
 
@@ -815,6 +813,7 @@ already read.
 | `POST /api/providers/test?name=...` | Perform a bounded live provider connectivity/model-discovery probe | 404 unknown provider; failures are normally returned as `ok: false` evidence |
 | `GET /api/provider-quotas` | Read provider quota reports; `refresh=1` forces refresh | — |
 | `GET /api/quota-pool` | Read the passive `ocx.quota-pool/1` account quota pool (per-account and pooled windows, opaque account references) from cached evidence only; never probes or refreshes, and ignores `refresh`. Pooled windows are a plan-weighted estimate over the routable accounts' readings from the last 30 minutes, plus an `availability` window while no account can run. Also readable from a Remote Link Child or Hub client at `/api/machine/hub-relay/api/quota-pool` | — |
+| `GET /api/quota-pool/tray` | Read the compact `ocx.quota-tray/1` view the OpenCodexTray menu-bar app renders without computing anything itself. Per provider: pooled 5-hour and weekly `remainingPercent` (the same weighted estimate as `/api/quota-pool`) with `resetsAt`, `nextRecoveryAt`, `nextRecoveryPercent`, and `recoveries` (each account's upcoming reset and the pool share it returns, soonest first); a `blocked` marker naming the exhausted window (`5h`, `weekly`, or `other`) and `recoversAt` while no account can run; and the reset-credit total. Per account: display name (alias, else email masked per `privacy.maskEmails`, else log label), `plan`, `units` (plan capacity weight, Plus = 1), `state`, its own windows, and reset credits with the soonest known expiry. Times are epoch milliseconds. The answer comes from cached evidence and ignores `refresh`. After answering, a direct read may start a background reset-credit inspect (one account at a time, at most hourly per account) to learn expiry dates. A read relayed from a Remote Link Child or Hub client at `/api/machine/hub-relay/api/quota-pool/tray` is passive and starts none | 503 `quota_pool_identity_unavailable` |
 | `GET /api/quota-resets` | List recently detected quota-window resets and whether detection is enabled; `limit=<n>` caps the count | 400 invalid `limit` |
 | `GET /api/fallback` | Read the `ocx.fallback/1` fallback state: effective global switches, provider and route overrides, devices with local fallback permission, and the last 20 fallbacks taken or refused. Also readable from a Remote Link Child at `/api/machine/hub-relay/api/fallback` (link aliases omitted) | — |
 | `PUT /api/fallback` | Set or clear switches: one write `{ scope: "global"\|"provider"\|"route"\|"device", key?, setting: "model"\|"provider"\|"localFallback", value: true\|false\|null }`, or `{ writes: [ … ] }` with up to 8 applied in one config mutation; `localFallback` is per device; a device key may be a link alias. Returns the new state | 400 invalid body; 404 `unknown_device` (nothing written); 409 `config_unavailable` |

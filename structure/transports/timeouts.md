@@ -1,5 +1,7 @@
 # Response-header and local JSON deadlines
 
+JSON uploads read by `request-decompress.ts` have a 300-second total deadline. Caller cancellation also stops the read. The pinned inference transport connects to the validated address, preserves the original authority and handles redirects manually.
+
 `src/stall-timeout.ts` resolves an unset inference header budget to 200,000 ms for public
 upstreams and zero for local ones. Explicit positive `connectTimeoutMs` applies to either;
 non-positive disables the header timer. Responses adapter/passthrough, native Chat/Messages,
@@ -83,10 +85,10 @@ policy, public header expiry, client/overall cancellation and explicit local bod
 
 ## Native Responses SSE stall
 
-Native Responses SSE is the one stall consumer that reads only an explicit budget (#8206).
-`explicitStallTimeoutMs` in `src/stall-timeout.ts` returns the positive operator value and `0`
-when `stallTimeoutSec` is unset or non-positive, so the unset local/public defaults never reach this
-relay. `src/server/responses/passthrough-delivery.ts` guards the upstream body with
+Native Responses SSE uses the resolved stall budget for the serving upstream and its search
+continuations. An unset budget uses the public or local default. A positive override applies
+to both, and a non-positive value disables the guard.
+`src/server/responses/passthrough-delivery.ts` guards the upstream body with
 `src/lib/response-body-inactivity.ts` before terminal repair, the web-search bridge and the relay (each web-search continuation leg too), measuring byte
 silence rather than model progress,
 keeping the Response object and its relay markers. The canonical JSON fold keeps its own silence and

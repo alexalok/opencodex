@@ -7,6 +7,7 @@
  * provider. Re-enabling the provider restores interception, a combo target keeps failing over
  * inside its declared members, and a bare target resolved through the default provider stays valid.
  */
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,6 +25,8 @@ import type { OcxConfig } from "../../src/types";
 import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["helper.example.test", "main.example.test", "spare.example.test"]);
 
 test("a chosen target that collapses to a model-locked Combo keeps the model-change refusal", () => {
   expect(() => resolveChosenTarget("combo/locked", () => { throw new ComboModelChangeRefusedError(); }))
@@ -77,7 +80,7 @@ function lifecycleConfig(shadowModel = TARGET): OcxConfig {
 function captureUpstream(): Array<{ url: string; body: Record<string, unknown> }> {
   const sent: Array<{ url: string; body: Record<string, unknown> }> = [];
   globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
-    sent.push({ url: String(url), body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown> });
+    sent.push({ url: capturedInferenceUrl(url as RequestInfo | URL, init).href, body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown> });
     return Response.json({
       choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
       usage: { prompt_tokens: 1, completion_tokens: 1 },

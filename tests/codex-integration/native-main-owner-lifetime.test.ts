@@ -123,7 +123,8 @@ function writeConfig(
       },
       direct: {
         adapter: "openai-chat",
-        baseUrl: "https://direct.example.com/v1",
+        baseUrl: "http://127.0.0.2:1/v1",
+        allowPrivateNetwork: true,
         apiKey: "direct-test-key",
       },
     },

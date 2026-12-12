@@ -362,6 +362,11 @@ function createEvidence(rawApi, policies = APPROVED_POLICIES) {
   return { select };
 }
 async function main(args) {
+  if (process.env.GITHUB_REPOSITORY === "alexalok/opencodex" && ["resolve", "check", "service"].includes(args[0])) {
+    const result = await require("./fork-release.cjs").evidence(process.env.FORK_RELEASE_BRANCH, args[1], args[0] === "service" ? "service" : "ci");
+    if (args[0] === "resolve") process.stdout.write(JSON.stringify(result) + "\n");
+    return;
+  }
   if (args[0] === 'service-range' && args.length === 3) {
     process.stdout.write(`${JSON.stringify(serviceRange(args[1], args[2]))}\n`);
     return;
@@ -377,5 +382,5 @@ async function main(args) {
   const result = await evidence.select(args[0] === 'service' ? 'service' : 'ci', args[1]);
   if (args[0] === 'resolve') process.stdout.write(`${JSON.stringify(result)}\n`);
 }
+module.exports = { assertPolicy, CI_JOBS, ciJobs, windowsShardsOf, serviceJobs, validateJobs, createEvidence, pages, validateRun, apiClient, serviceChangeRequired, serviceRange, checkPolicyFiles };
 if (require.main === module) main(process.argv.slice(2)).catch(error => { process.stderr.write(`release evidence: ${error.message}\n`); process.exitCode = 1; });
-module.exports = { CI_JOBS, ciJobs, windowsShardsOf, serviceJobs, validateJobs, createEvidence, pages, validateRun, apiClient, serviceChangeRequired, serviceRange, checkPolicyFiles };

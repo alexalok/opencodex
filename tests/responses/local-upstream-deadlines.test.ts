@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { expect, spyOn, test } from "bun:test";
 import { fetchWithHeaderTimeout } from "../../src/server/responses/fetch-helpers";
 import { fetchWithHeaderDeadline } from "../../src/server/claude-messages";
@@ -14,6 +15,8 @@ import { providerRequestPacingStatus, resetProviderRequestPacingForTest, waitFor
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { compactionRequest, keyProviderConfig } from "../helpers/compaction-routing-fixtures";
 import { createCommandCodeAdapter } from "../../src/adapters/command-code";
+
+useFixtureInferenceDns();
 
 // Advance only the policy's clock, without a 200-second sleep or host-speed assumptions.
 function clockAt(ms: number) {
@@ -180,8 +183,8 @@ test.each(["http://127.0.0.1:8000/v1", "https://gateway.example/v1"])("compact a
   const clock = clockAt(200_000);
   const originalFetch = globalThis.fetch;
   const sends: string[] = [];
-  globalThis.fetch = (async input => {
-    sends.push(String(input));
+  globalThis.fetch = (async (input, init) => {
+    sends.push(capturedInferenceUrl(input, init).href);
     return Response.json({ object: "response.compaction", output: [{ type: "compaction", encrypted_content: "fixture" }] });
   }) as typeof fetch;
   try {
@@ -246,8 +249,8 @@ test.each([
   const provider = config.providers.gw!;
   const held = await waitForProviderRequestSlot("gw", provider, "test");
   const sends: string[] = [];
-  globalThis.fetch = (async input => {
-    sends.push(String(input));
+  globalThis.fetch = (async (input, init) => {
+    sends.push(capturedInferenceUrl(input, init).href);
     return Response.json({ object: "response.compaction", output: [{ type: "compaction", encrypted_content: "fixture" }] });
   }) as typeof fetch;
   try {
@@ -284,8 +287,8 @@ for (const wire of ["chat", "messages"] as const) test.each([
   const parent = new AbortController();
   let source!: ReadableStreamDefaultController<Uint8Array>;
   const sends: string[] = [];
-  globalThis.fetch = (async input => {
-    sends.push(String(input));
+  globalThis.fetch = (async (input, init) => {
+    sends.push(capturedInferenceUrl(input, init).href);
     entered.resolve();
     await headers.promise;
     return new Response(new ReadableStream<Uint8Array>({

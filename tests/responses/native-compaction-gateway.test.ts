@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createResponsesPassthroughAdapter } from "../../src/adapters/openai-responses/passthrough";
 import { handleResponses, handleResponsesCompact } from "../../src/server/responses";
@@ -15,6 +16,8 @@ import * as destinations from "../../src/providers/openai-tiers-destination";
 import type { OcxProviderConfig } from "../../src/types";
 import { compactionItemToText, encodeCompactionSummary } from "../../src/responses/compaction";
 import { createRequestExecutionBudget } from "../../src/lib/request-execution-budget";
+
+useFixtureInferenceDns(["api.openai.com", "chatgpt.com"]);
 
 const gateway: OcxProviderConfig = {
   adapter: "openai-responses", baseUrl: "https://gateway.example/v1", authMode: "key",
@@ -290,7 +293,7 @@ describe("native gateway transport", () => {
       calls.push(call.clone());
       const body = await call.json();
       if ("access_programs" in body) return Response.json({ error: { message: "Unknown access_programs fixture." } }, { status: 400 });
-      return String(url).endsWith("/compact") ? Response.json({ object: "response.compaction", output: [compactItem] })
+      return capturedInferenceUrl(url, init).href.endsWith("/compact") ? Response.json({ object: "response.compaction", output: [compactItem] })
         : Response.json(completedPayload("Strict gateway retained task fixture."));
     }) as typeof fetch;
     const provider = { ...gateway, supportsNativeCompactEndpoint: native };
@@ -326,7 +329,7 @@ describe("native gateway transport", () => {
     }), undefined, { authorization: "Bearer official-caller-fixture" }), config, { model: "", provider: "" });
     expect((await response.json()).output).toEqual([compactItem]);
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toBe(`${row.baseUrl}/responses/compact`);
+    expect(capturedInferenceUrl(calls[0]!).href).toBe(`${row.baseUrl}/responses/compact`);
     expect((await calls[0]!.json()).access_programs).toEqual({ cyber: "standard" });
   });
 
@@ -353,7 +356,7 @@ describe("native gateway transport", () => {
     const calls: Request[] = [];
     globalThis.fetch = (async (url, init) => {
       calls.push(new Request(url, init));
-      return String(url).endsWith("/compact") ? Response.json({ error: { message: "Missing endpoint fixture." } }, { status: 404 })
+      return capturedInferenceUrl(url, init).href.endsWith("/compact") ? Response.json({ error: { message: "Missing endpoint fixture." } }, { status: 404 })
         : Response.json(completedPayload("Fallback summary fixture."));
     }) as typeof fetch;
     const provider = { ...gateway, authMode, supportsNativeCompactEndpoint: true,
@@ -409,7 +412,7 @@ describe("native gateway transport", () => {
     const paths: string[] = [];
     let sent: Record<string, unknown> = {};
     globalThis.fetch = (async (url, init) => {
-      paths.push(new URL(String(url)).pathname);
+      paths.push(capturedInferenceUrl(url, init).pathname);
       sent = JSON.parse(String(init?.body));
       return Response.json(completedPayload("Keep the task state."));
     }) as typeof fetch;
@@ -426,7 +429,7 @@ describe("native gateway transport", () => {
     let sent: Record<string, unknown> = {};
     const paths: string[] = [];
     globalThis.fetch = (async (url, init) => {
-      paths.push(new URL(String(url)).pathname);
+      paths.push(capturedInferenceUrl(url, init).pathname);
       sent = JSON.parse(String(init?.body));
       return Response.json(completedPayload("Portable summary fixture."));
     }) as typeof fetch;
@@ -446,9 +449,9 @@ describe("native gateway transport", () => {
 
   test.each(["supportsNativeCompactionTrigger", "supportsNativeCompactEndpoint"] as const)("v2 recovery eligibility follows trigger capability, not endpoint: %s", async flag => {
     const paths: string[] = [];
-    globalThis.fetch = (async (url) => {
-      paths.push(String(url));
-      return String(url).includes("gateway.example")
+    globalThis.fetch = (async (url, init) => {
+      paths.push(capturedInferenceUrl(url, init).href);
+      return capturedInferenceUrl(url, init).href.includes("gateway.example")
         ? Response.json({ error: { code: "context_length_exceeded", message: "Fixture overflow" } }, { status: 400 })
         : Response.json(completedPayload("Recovered portable fixture."));
     }) as typeof fetch;

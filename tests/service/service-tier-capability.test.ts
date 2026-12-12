@@ -6,6 +6,7 @@
  * unclassified custom Responses providers preserve caller-supplied values untouched without
  * ever receiving an injection (PR #860 family).
  */
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, test } from "bun:test";
 import { applyProviderConfigHints, buildCatalogEntries, gatherRoutedModels } from "../../src/codex/catalog";
 import { applyCatalogModelMetadata } from "../../src/codex/catalog/effort";
@@ -419,6 +420,8 @@ describe("the gate fires on the live handleResponses path", () => {
     }) as typeof fetch;
     return { bodies };
   }
+
+  useFixtureInferenceDns(["gateway.example.com"]);
 
   async function drive(
     providerName: string,

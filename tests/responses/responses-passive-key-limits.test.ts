@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +21,8 @@ import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { MistralBudgetPacer } from "../../src/providers/mistral-transport";
 import { registerUpstreamRewriter } from "../../src/plugins/upstream-hooks";
 import { runPassiveRead } from "../../src/lib/passive-read";
+
+useFixtureInferenceDns(["api.anthropic.com", "api.groq.com", "api.mistral.ai", "api.openai.com", "api.x.ai", "example.com"]);
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -306,7 +309,7 @@ for (const scenario of [
     const sent = new Promise<void>(resolve => { started = resolve; });
     const networkFetch = globalThis.fetch;
     globalThis.fetch = (async (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
+      const url = capturedInferenceUrl(input, init);
       if (url.hostname !== "api.groq.com") return networkFetch(input, init);
       const model = JSON.parse(String(init?.body)).model;
       if (model === "pending") { started(); await gate; }
@@ -476,7 +479,7 @@ for (const rewrite of ["destination", "credential"] as const) {
     });
     globalThis.fetch = (async (input, init) => {
       sends++;
-      expect(rewrite === "destination" ? String(input) : new Headers(init?.headers).get("authorization"))
+      expect(rewrite === "destination" ? capturedInferenceUrl(input, init).href : new Headers(init?.headers).get("authorization"))
         .toBe(rewrite === "destination" ? "http://127.0.0.1:9191/v1/chat/completions" : "Bearer synthetic-plugin-key");
       return Response.json({ id: "synthetic", object: "chat.completion", model: "wire-model",
         choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }] },

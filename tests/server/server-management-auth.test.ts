@@ -930,7 +930,7 @@ describe("management and data-plane credential separation", () => {
       headers: { Host: "localhost:10100" },
     });
     const now = 1_800_000_000_000;
-    const session = issueGuiSession(pageRequest, config, state, { trustedTailscaleIngress: false, now });
+    const session = issueGuiSession(pageRequest, config, state, { now });
     expect(session).not.toBeNull();
     expect(session).toMatchObject({
       serverOrigin: "http://localhost:10100",
@@ -1109,40 +1109,7 @@ describe("management and data-plane credential separation", () => {
     expect(html).toContain("&quot;&gt;&lt;img src=x onerror=alert(1)&gt;");
   });
 
-  test("remote identity issuance requires trusted ingress, hub role, HTTPS, and an exact allowlisted login", () => {
-    const config = hubConfig();
-    const state = initializeManagementAuthState(config);
-    if (!state.available) throw new Error("expected management auth state");
-    const now = 1_800_000_000_000;
-    const request = new Request("https://hub.example.test/", {
-      headers: {
-        Host: "hub.example.test",
-        Origin: "https://dashboard.example.test",
-        "Tailscale-User-Login": "alice@example.test",
-      },
-    });
-    expect(issueGuiSession(request, config, state, { trustedTailscaleIngress: false, now })).toBeNull();
-    expect(issueGuiSession(request, config, state, { trustedTailscaleIngress: true, now })).toMatchObject({
-      serverOrigin: "https://hub.example.test",
-      browserOrigin: "https://dashboard.example.test",
-      issuance: "tailscale-identity",
-      expiresAt: now + REMOTE_GUI_SESSION_TTL_MS,
-    });
-    expect(issueGuiSession(new Request(request, {
-      headers: { ...Object.fromEntries(request.headers), "Tailscale-User-Login": "mallory@example.test" },
-    }), config, state, { trustedTailscaleIngress: true, now })).toBeNull();
-    expect(issueGuiSession(new Request(request, {
-      headers: { ...Object.fromEntries(request.headers), "Tailscale-User-Login": " alice@example.test " },
-    }), config, state, { trustedTailscaleIngress: true, now })).toBeNull();
-    expect(issueGuiSession(request, { ...config, runtimeRole: "client" }, state, { trustedTailscaleIngress: true, now })).toBeNull();
-    expect(issueGuiSession(request, { ...config, remoteGui: { allowedTailscaleUsers: [] } }, state, { trustedTailscaleIngress: true, now })).toBeNull();
-    const httpConfig = hubConfig("http://hub.example.test");
-    expect(issueGuiSession(new Request("http://hub.example.test/", {
-      headers: { Host: "hub.example.test", "Tailscale-User-Login": "alice@example.test" },
-    }), httpConfig, state, { trustedTailscaleIngress: true, now })).toBeNull();
-  });
-
-  test("the live listener trusts Tailscale identity only on hub management ingress", async () => {
+  test("hub management requires independent dashboard authentication", async () => {
     const config = hubConfig();
     config.hub = {
       ...config.hub,
@@ -1162,10 +1129,20 @@ describe("management and data-plane credential separation", () => {
       });
       expect(wrongUser.status).toBe(401);
 
-      const issued = await fetch(`http://127.0.0.1:${managementPort}/opencodex-session`, { headers });
-      expect(issued.status).toBe(200);
-      const html = await issued.text();
-      const token = /name="opencodex-session-token" content="([^"]+)"/.exec(html)?.[1];
+      const bootstrap = await fetch(`http://127.0.0.1:${managementPort}/opencodex-session`, { headers });
+      expect(bootstrap.status).toBe(401);
+      const page = await fetch(`http://127.0.0.1:${managementPort}/`, { headers });
+      expect(page.status).toBe(200);
+      expect(await page.text()).not.toContain('name="opencodex-session-token" content="ocx_session_');
+      expect(state.sessions.size).toBe(0);
+      const grant = createGuiPairingGrant("https://hub.example.test", config, state);
+      const paired = await fetch(`http://127.0.0.1:${managementPort}/opencodex-session`, {
+        method: "POST",
+        headers: { Host: "hub.example.test", Origin: "https://hub.example.test", "Content-Type": "application/json" },
+        body: JSON.stringify({ grant: grant.grant }),
+      });
+      expect(paired.status).toBe(200);
+      const token = /name="opencodex-session-token" content="([^"]+)"/.exec(await paired.text())?.[1];
       expect(token).toBeDefined();
       const sessionHeaders = {
         Host: "hub.example.test",
@@ -1266,7 +1243,6 @@ describe("management and data-plane credential separation", () => {
     const context = {
       ingress: "public" as const,
       peerAddress: "192.0.2.10",
-      tailscaleUser: null,
       browserOrigin: "https://evil.example.test",
     };
     const wrongOrigin = new Request("https://hub.example.test/opencodex-session", {

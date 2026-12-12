@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, test } from "bun:test";
 import { resolveWireProtocolOverride } from "../../src/server/adapter-resolve";
 import { structurallyValidFernetTokens } from "../../src/server/responses/encrypted-payload";
@@ -8,6 +9,8 @@ import {
 import type { OcxConfig } from "../../src/types";
 import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns(["api.x.ai", "chatgpt.com", "cli-chat-proxy.grok.com"]);
 
 const originalFetch = globalThis.fetch;
 let releaseSpendHome: (() => void) | undefined;
@@ -302,7 +305,7 @@ describe("V2 routed agent-message ciphertext guard", () => {
     const forwardedAuth: Array<{ authorization: string | null; account: string | null }> = [];
     let forwardedBody = "";
     globalThis.fetch = (async (input, init) => {
-      fetchedUrls.push(String(input));
+      fetchedUrls.push(capturedInferenceUrl(input, init).href);
       const headers = new Headers(init?.headers);
       forwardedAuth.push({ authorization: headers.get("authorization"), account: headers.get("chatgpt-account-id") });
       forwardedBody = typeof init?.body === "string" ? init.body : "";

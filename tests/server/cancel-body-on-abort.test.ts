@@ -7,6 +7,10 @@ import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 
 // Captured once so a test that never finishes (Bun's per-test timeout) cannot leave the stubbed
 // fetch installed for every later file in the same process.
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns();
+
 const REAL_FETCH = globalThis.fetch;
 
 let releaseSpendHome: (() => void) | undefined;
@@ -225,7 +229,7 @@ describe("readBodyCapped settles the stream when a read throws", () => {
       providers: {
         fixture: {
           adapter,
-          baseUrl: "https://fixture.example.test/v1",
+          baseUrl: "https://fixture.example/v1",
           apiKey: "sk-test",
         },
       },
@@ -288,7 +292,7 @@ describe("readBodyCapped settles the stream when a read throws", () => {
       providers: {
         fixture: {
           adapter: "openai-chat",
-          baseUrl: "https://fixture.example.test/v1",
+          baseUrl: "https://fixture.example/v1",
           apiKey: "sk-test",
           terminalContinuationGuard: true,
         },

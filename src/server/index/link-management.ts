@@ -22,6 +22,7 @@ import { readLinkStore } from "../../link/store";
 import { readBoundedResponseBytes } from "../../lib/bounded-body";
 import { packageVersion } from "../../lib/package-version";
 import { parseUsageSource } from "../../usage/source-filter";
+import { parseUsageSurface } from "../../usage/summary";
 
 const VERSION = packageVersion("0.0.0");
 const REPORT_READ_TIMEOUT_MS = 5_000;
@@ -97,12 +98,25 @@ export async function handleLinkManagementRequest(
   }
   const target = linkManagementTarget(url);
   if (!target) return notFound();
+  let dispatchDeps = deps;
   if (target.pathname === "/api/usage") {
+    if (admittedKeyId && parseUsageSource(target.searchParams).kind === "legacy") {
+      const surfaces = target.searchParams.getAll("surface");
+      const surface = parseUsageSurface(surfaces[0]);
+      if (surfaces.length === 1 && surface !== "all") {
+        // Keep the legacy partition separate from the source selectors supplied by the relay.
+        dispatchDeps = { ...deps, legacyLinkUsageSurface: surface };
+        target.searchParams.delete("surface");
+      }
+      target.searchParams.set("client", "all");
+      target.searchParams.set("device", "key");
+      if (!target.searchParams.has("apiKeyId")) target.searchParams.set("apiKeyId", admittedKeyId);
+    }
     const source = parseUsageSource(target.searchParams);
-    if (source.kind !== "legacy" && (source.kind !== "filtered" || !admittedKeyId
-      || source.filter.device.kind !== "key" || source.filter.device.id !== admittedKeyId)) {
+    if (source.kind !== "filtered" || !admittedKeyId
+      || source.filter.device.kind !== "key" || source.filter.device.id !== admittedKeyId) {
       return refused(403, "link_usage_scope_refused");
     }
   }
-  return dispatchPassiveManagementRead(req.method, target.pathname + target.search, config, deps, sessionControl);
+  return dispatchPassiveManagementRead(req.method, target.pathname + target.search, config, dispatchDeps, sessionControl);
 }

@@ -165,7 +165,7 @@ test("Desktop purpose cannot be forged onto ordinary pairing, remote roles, wron
     } });
     const grant = deliverGuiPairingGrant(valid, cfg, s);
     expect(consumeGuiPairingGrant(new Request(ORIGIN + "/opencodex-session", { method: "POST", headers: { host: "127.0.0.1:10100", Origin: ORIGIN } }),
-      { grant: grant.grant }, cfg, s, Date.now(), { ingress: "public", peerAddress: "127.0.0.1", tailscaleUser: null, browserOrigin: ORIGIN })).toBeNull();
+      { grant: grant.grant }, cfg, s, Date.now(), { ingress: "public", peerAddress: "127.0.0.1", browserOrigin: ORIGIN })).toBeNull();
     expect(s.sessions.size).toBe(0);
   } finally { intent.dispose(); }
 });

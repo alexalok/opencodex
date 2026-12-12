@@ -3,7 +3,7 @@ import { managementFetch as fetch } from "../helpers/management-auth";
 import { mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { waitForNativeMainStartupGate } from "../../src/codex/native-profile-startup";
+import { flushNativeMainStartupReleases, waitForNativeMainStartupGate } from "../../src/codex/native-profile-startup";
 import { saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import type { OcxConfig } from "../../src/types";
@@ -75,6 +75,7 @@ async function releaseFixture(): Promise<void> {
     await activeServer.stop(true);
     activeServer = undefined;
   }
+  await flushNativeMainStartupReleases();
   if (previousHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = previousHome;
   isolatedCodexHome?.restore();

@@ -47,6 +47,8 @@ description: リスナー、リモート アクセス、アドミッション �
 
 既定の `127.0.0.1` はループバック専用です。`0.0.0.0` などへの非ループバックバインドでは、モデルリクエストに `config.apiKeys` のクライアントキーまたは共有データトークンが必要です。管理ルート `/api/*` はループバックでも独立した `OPENCODEX_ADMIN_AUTH_TOKEN` または生成済み管理トークンを使います。データ認証情報で管理アクセスはできません。管理トークンをモデルクライアントに渡さないでください。
 
+ハブのクライアント（Remote Link を含む）では、サービスのインストール・修復・更新時に `OPENCODEX_API_AUTH_TOKEN` が接続の保存済みフィンガープリントと異なる場合、一致する既存の `service-api-token` を保持し、変数を無視した警告を表示します。一致するファイルがなければ処理を中止します。ハブ発行のキーを復元するか再接続してください。トークン値は表示せず、standalone/hub の優先順位は変更しません。
+
 ```bash
 export OPENCODEX_API_AUTH_TOKEN="your-secret-token"
 ocx start
@@ -213,7 +215,9 @@ Anthropic OAuth サイドカーは、opencodex の既存のクロード コー�
 
 ## Remote Hub のキーと既定値
 
-`runtimeRole` の既定値は `standalone` です。hub は `hub.managementPublicOrigin`、loopback 限定の `hub.managementIngress`（未設定時 `enabled:false`）、正確な `remoteGui.allowedTailscaleUsers`（未設定時は空）を使います。クライアントキーは `config.json` ではなく `service-api-token` に保存され、更新中だけ `service-api-token.prev` が存在する場合があります。使用量はミラーリングされません。
+`runtimeRole` の既定値は `standalone` です。hub は `hub.managementPublicOrigin`、loopback 限定の `hub.managementIngress`（未設定時 `enabled:false`）を使います。クライアントキーは `config.json` ではなく `service-api-token` に保存され、更新中だけ `service-api-token.prev` が存在する場合があります。使用量はミラーリングされません。
+
+`remoteGui.allowedTailscaleUsers` は既存の設定との互換性のために残っています。設定から削除できます。登録済みの ID によるセッション認証は行われません。ハブでダッシュボードの正確な HTTPS オリジンを指定して `ocx gui pair --origin <dashboard-origin>` を実行し、そのブラウザーにワンタイムコードを入力します。
 
 `remoteGui.allowInsecureHttp` は、古い strict-schema 設定を読み込むためだけに残された非推奨の no-op です。設定から削除してください。pairing grant は loopback または認証済み HTTPS でのみ受け付けられ、この値を `true` にしても平文 HTTP pairing は再び有効になりません。
 

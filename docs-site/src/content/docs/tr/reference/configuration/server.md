@@ -49,6 +49,8 @@ Yerel Chat de üst sunucu çıktısını beklerken `stallTimeoutSec` kullanır. 
 
 Varsayılan `127.0.0.1` yalnızca loopback’e bağlanır. `0.0.0.0` gibi loopback dışı adreslerde model istekleri `config.apiKeys` içindeki istemci anahtarını veya ortak veri token’ını gerektirir. `/api/*` yönetim yolları loopback’te de ayrı `OPENCODEX_ADMIN_AUTH_TOKEN` ya da oluşturulan yönetici token’ını kullanır. Veri kimlik bilgileri yönetim erişimi sağlamaz; yönetici token’ını model istemcisine vermeyin.
 
+Hub istemcisinde (Remote Link dahil) servis kurulumu, onarımı ve güncellemesi sırasında `OPENCODEX_API_AUTH_TOKEN` kayıtlı bağlantı parmak iziyle uyuşmuyorsa, eşleşen mevcut `service-api-token` dosyası korunur ve değişkenin yok sayıldığı bildirilir. Eşleşen dosya yoksa işlem durur: hub anahtarını geri yükleyin veya yeniden bağlanın. Token değeri yazdırılmaz; standalone/hub önceliği değişmez.
+
 ```bash
 export OPENCODEX_API_AUTH_TOKEN="your-secret-token"
 ocx start
@@ -328,7 +330,9 @@ yeniden kullanır. Hedeflenen hesap ve iş yükünü kapsamlı bir şekilde test
 
 ## Remote Hub anahtarları ve varsayılanlar
 
-`runtimeRole` varsayılan olarak `standalone` değerindedir. Hub; `hub.managementPublicOrigin`, yalnız loopback `hub.managementIngress` (yokken `enabled:false`) ve tam `remoteGui.allowedTailscaleUsers` (yokken boş) kullanır. İstemci anahtarı `config.json` yerine `service-api-token` içinde kalır; döndürme sırasında `service-api-token.prev` geçici olarak bulunabilir. Kullanım kayıtları yansıtılmaz.
+`runtimeRole` varsayılan olarak `standalone` değerindedir. Hub; `hub.managementPublicOrigin`, yalnız loopback `hub.managementIngress` (yokken `enabled:false`) kullanır. İstemci anahtarı `config.json` yerine `service-api-token` içinde kalır; döndürme sırasında `service-api-token.prev` geçici olarak bulunabilir. Kullanım kayıtları yansıtılmaz.
+
+`remoteGui.allowedTailscaleUsers` eski yapılandırmalarla uyumluluk için korunur. Bu listedeki kimlikler oturum açma yetkisi vermez. Alanı kaldırabilirsiniz. Hub üzerinde panonun kullandığı HTTPS origin değerini tam olarak belirterek `ocx gui pair --origin <dashboard-origin>` komutunu çalıştırın. Tek kullanımlık kodu aynı tarayıcıya girin.
 
 `remoteGui.allowInsecureHttp`, yalnızca eski strict-schema yapılandırmalarının yüklenebilmesi için tutulan, kullanımdan kaldırılmış bir no-op'tur. Yapılandırmadan silin: pairing grant'leri yalnız loopback veya kimliği doğrulanmış HTTPS üzerinden kabul edilir ve `true` değeri düz HTTP pairing'i yeniden açmaz.
 

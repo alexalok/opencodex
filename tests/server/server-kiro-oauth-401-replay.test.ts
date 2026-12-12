@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync} from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,6 +11,8 @@ import { startServer } from "../../src/server";
 import type { OcxConfig } from "../../src/types";
 import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["runtime.us-east-1.kiro.dev", "runtime.eu-west-1.kiro.dev"]);
 
 const enc = new TextEncoder();
 const CHAT_ENDPOINT = "https://runtime.us-east-1.kiro.dev/";
@@ -119,7 +122,7 @@ function installFetch(chatStatuses: number[]): { chatAuth: string[]; refreshCall
   const chatAuth: string[] = [];
   let refreshCalls = 0;
   globalThis.fetch = (async (input, init) => {
-    const url = input instanceof Request ? input.url : String(input);
+    const url = capturedInferenceUrl(input, init).href;
     if (url === REFRESH_ENDPOINT) {
       refreshCalls += 1;
       return new Response(JSON.stringify({
@@ -155,7 +158,7 @@ describe("Kiro OAuth upstream 401 replay", () => {
     saveConfig(config());
     let observed: { url: string; profileHeader: string | null; profileBody?: string } | undefined;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url === "https://runtime.eu-west-1.kiro.dev/") {
         const body = JSON.parse(String(init?.body)) as { profileArn?: string };
         observed = {
@@ -214,7 +217,7 @@ describe("Kiro OAuth upstream 401 replay", () => {
     saveConfig(config());
     const observed: Array<{ url: string; auth: string; profile: string | null }> = [];
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url === CHAT_ENDPOINT) {
         observed.push({
           url,
@@ -282,7 +285,7 @@ describe("Kiro OAuth upstream 401 replay", () => {
     let refreshCalls = 0;
     let chatCalls = 0;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url === REFRESH_ENDPOINT) {
         refreshCalls += 1;
         return new Response(JSON.stringify({

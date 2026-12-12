@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +18,8 @@ import type { OcxConfig, OcxProviderConfig } from "../../../src/types";
 import { readUsageEntries } from "../../../src/usage/log";
 import { installIsolatedCodexHome, type IsolatedCodexHome } from "../../helpers/isolated-codex-home";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
+
+useFixtureInferenceDns(["grok47-backup.test", "cli-chat-proxy.grok.com", "api.x.ai"]);
 
 const LOGICAL_MODEL = "grok-4.7";
 const FAST_MODEL = "grok-4.7-build-fast";
@@ -132,7 +135,7 @@ async function launch(config = xaiConfig(), statuses: number[] = [], failingEndp
   const counts = { refresh: 0 };
   globalThis.fetch = (async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
-    const url = request.url;
+    const url = capturedInferenceUrl(request).href;
     if (url === XAI_OAUTH_DISCOVERY_URL) {
       return Response.json({ authorization_endpoint: "https://auth.x.ai/oauth/authorize", token_endpoint: TOKEN_ENDPOINT });
     }

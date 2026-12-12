@@ -11,6 +11,9 @@ import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { clearKeyCooldowns } from "../../src/providers/key-failover";
 import { repoPath } from "../helpers/repo-root";
 import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns();
 
 // Provider-scoped budgets: a provider's own connectTimeoutMs / stallTimeoutSec must win over the
 // global value on routed adapter sends, while a provider without an override keeps the global.

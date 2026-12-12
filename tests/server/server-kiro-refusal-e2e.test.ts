@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +18,8 @@ import { kiroAccountEvidence, noteKiroMonthlyRefusal } from "../../src/providers
 import type { OcxConfig } from "../../src/types";
 import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["runtime.us-east-1.kiro.dev", "runtime.eu-west-1.kiro.dev", "q.us-east-1.amazonaws.com"]);
 
 const realFetch = globalThis.fetch;
 const oldHome = process.env.OPENCODEX_HOME;
@@ -102,7 +105,7 @@ describe("Kiro refusal recovery through Responses", () => {
       maxAlternateTargetSends: 0, maxTargetTransitions: 0 });
     let sends = 0;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/")) {
         sends++;
         return new Response(JSON.stringify({ reason: "MONTHLY_REQUEST_COUNT" }), { status: 400 });
@@ -139,7 +142,7 @@ describe("Kiro refusal recovery through Responses", () => {
     });
     let sends = 0;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/")) {
         sends++;
         if (sends === 1) {
@@ -173,7 +176,7 @@ describe("Kiro refusal recovery through Responses", () => {
     };
     let sends = 0;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/")) {
         sends++;
         return new Response(JSON.stringify({ reason: "TEMPORARILY_SUSPENDED" }), { status: 403 });
@@ -207,7 +210,7 @@ describe("Kiro refusal recovery through Responses", () => {
         // A burst 429 first retries its own account (#9307), so only a repeated one rotates.
         const refusals = reason === "USER_REQUEST_RATE_EXCEEDED" ? 2 : 1;
         globalThis.fetch = (async (input, init) => {
-          const url = input instanceof Request ? input.url : String(input);
+          const url = capturedInferenceUrl(input, init).href;
           if (url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/")) {
             observed.push({ url, auth: new Headers(init?.headers).get("authorization"),
               profile: new Headers(init?.headers).get("x-amzn-kiro-profile-arn") });
@@ -267,7 +270,7 @@ describe("Kiro refusal recovery through Responses", () => {
     await seed(); saveConfig(config());
     const auths: Array<string | null> = [];
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (!KIRO_URL(url)) return realFetch(input, init);
       auths.push(new Headers(init?.headers).get("authorization"));
       return auths.length === 1 ? new Response(IMPROPER, { status: 400 }) : answer("served by b");
@@ -304,7 +307,7 @@ describe("Kiro refusal recovery through Responses", () => {
     await seed(); saveConfig(comboConfig("kiro"));
     let kiroSends = 0; let fallbackSends = 0;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (KIRO_URL(url)) { kiroSends++; return new Response(IMPROPER, { status: 400 }); }
       if (url.startsWith("https://fallback.example/")) { fallbackSends++; return fallbackOk(); }
       return realFetch(input, init);
@@ -324,7 +327,7 @@ describe("Kiro refusal recovery through Responses", () => {
     await seed(); saveConfig(comboConfig("other"));
     let otherSends = 0; let fallbackSends = 0;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url.startsWith("https://other.example/")) {
         otherSends++;
         return Response.json({ error: { message: "ValidationException: Improperly formed request",
@@ -347,7 +350,7 @@ describe("Kiro refusal recovery through Responses", () => {
     await seed(); saveConfig(comboConfig("kiro"));
     let fallbackSends = 0;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (KIRO_URL(url)) return new Response(JSON.stringify({ message: "Improperly formed request" }), { status: 400 });
       if (url.startsWith("https://fallback.example/")) { fallbackSends++; return fallbackOk(); }
       return realFetch(input, init);
@@ -368,7 +371,7 @@ describe("Kiro refusal recovery through Responses", () => {
     saveConfig(routed);
     let routedSends = 0; let fallbackSends = 0;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url.startsWith("https://runtime.us-east-1.kiro.dev/") && !KIRO_URL(url)) {
         routedSends++;
         return new Response(IMPROPER, { status: 400, headers: { "content-type": "application/json" } });
@@ -393,7 +396,7 @@ describe("Kiro refusal recovery through Responses", () => {
     saveConfig({ ...config(), webSearchSidecar: { backend: "exa", exaApiKey: "synthetic" } } as OcxConfig);
     let sends = 0;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/")) {
         sends++;
         const auth = new Headers(init?.headers).get("authorization");
@@ -427,7 +430,7 @@ describe("Kiro refusal recovery through Responses", () => {
     } } as OcxConfig);
     let sends = 0;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/")) {
         sends++;
         const auth = new Headers(init?.headers).get("authorization");
@@ -457,7 +460,7 @@ describe("Kiro refusal recovery through Responses", () => {
     await seed(); saveConfig(config());
     let sends = 0;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/")) {
         sends++;
         return new Response(JSON.stringify({ reason: "INVALID_MODEL_ID" }), { status: 400 });
@@ -481,7 +484,7 @@ describe("Kiro refusal recovery through Responses", () => {
     const errorFrame = encodeMessage({ ":message-type": "exception", ":exception-type": "AccessDeniedException" },
       new TextEncoder().encode(JSON.stringify({ reason: "TEMPORARILY_SUSPENDED" })));
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/")) {
         sends++;
         return new Response(Buffer.concat([textFrame, errorFrame]),
@@ -501,7 +504,7 @@ describe("Kiro refusal recovery through Responses", () => {
   test("unrotated Kiro 5xx retains fixed public text after raw-error handoff", async () => {
     await seed(); saveConfig(config());
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if ((url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/"))
         || url === "https://q.us-east-1.amazonaws.com/")
         return new Response("PRIVATE_UPSTREAM_TEXT", { status: 503 });
@@ -521,7 +524,7 @@ describe("Kiro refusal recovery through Responses", () => {
     const [a] = await seed(true); saveConfig(config());
     const sends: string[] = [];
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url.endsWith("/refreshToken")) return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 });
       if (url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/")) {
         sends.push(new Headers(init?.headers).get("authorization") ?? "");
@@ -541,7 +544,7 @@ describe("Kiro refusal recovery through Responses", () => {
   test("a completed B turn clears only B's older verdict after A refusal", async () => {
     const [a, b] = await seed(); saveConfig(config());
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/")) {
         const auth = new Headers(init?.headers).get("authorization");
         if (auth === "Bearer access-a") return new Response(JSON.stringify({ reason: "MONTHLY_REQUEST_COUNT" }), { status: 400 });
@@ -566,7 +569,7 @@ describe("Kiro refusal recovery through Responses", () => {
     saveConfig(config(true));
     const sends: string[] = [];
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/")) {
         sends.push(new Headers(init?.headers).get("authorization") ?? "");
         return answer("served by b");
@@ -585,7 +588,7 @@ describe("Kiro refusal recovery through Responses", () => {
     await seed(); saveConfig(config(false));
     const sends: string[] = [];
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/")) {
         const auth = new Headers(init?.headers).get("authorization") ?? "";
         sends.push(auth);
@@ -607,7 +610,7 @@ describe("Kiro refusal recovery through Responses", () => {
     const [a] = await seed(true); saveConfig(config());
     let sends = 0;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url.endsWith("/refreshToken")) return new Response(JSON.stringify({ error: "future_unknown" }), { status: 400 });
       if (url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/")) sends++;
       return realFetch(input, init);
@@ -625,7 +628,7 @@ describe("Kiro refusal recovery through Responses", () => {
     const [a] = await seed(); saveConfig(config());
     const sends: string[] = [];
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url.endsWith("/refreshToken")) return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 });
       if (url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/")) {
         const auth = new Headers(init?.headers).get("authorization") ?? "";
@@ -647,7 +650,7 @@ describe("Kiro refusal recovery through Responses", () => {
     const [a] = await seed(); saveConfig(config());
     const sends: string[] = [];
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url.endsWith("/refreshToken")) return new Response("", { status: 503 });
       if (url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/")) {
         const auth = new Headers(init?.headers).get("authorization") ?? "";
@@ -671,7 +674,7 @@ describe("Kiro refusal recovery through Responses", () => {
       await saveAccountCredential("kiro", b!.id, { ...b!.credential, expires: Date.now() - 1_000 });
       let sends = 0;
       globalThis.fetch = (async (input, init) => {
-        const url = input instanceof Request ? input.url : String(input);
+        const url = capturedInferenceUrl(input, init).href;
         if (url.endsWith("/refreshToken")) return new Response(JSON.stringify({ error: "future_unknown" }), { status: 400 });
         if (url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/")) {
           sends++;
@@ -727,7 +730,7 @@ describe("Kiro content-filter stop through Responses streaming", () => {
       saveConfig({ ...config(), ...extra } as OcxConfig);
       let sends = 0;
       globalThis.fetch = (async (input, init) => {
-        const url = input instanceof Request ? input.url : String(input);
+        const url = capturedInferenceUrl(input, init).href;
         if (url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/")) {
           sends++;
           return filtered(stopReason);
@@ -798,7 +801,7 @@ describe("Kiro content-filter stop on a tool-less turn", () => {
     await seed(); saveConfig(config());
     let sends = 0;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url.startsWith("https://runtime.") && url.endsWith(".kiro.dev/")) {
         sends++;
         return upstream();

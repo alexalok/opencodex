@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, lstatSync, readdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, chmodSync, existsSync, lstatSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateCompatibilityVersionManifest } from "./generate-compatibility-version";
@@ -39,5 +39,8 @@ export function normalizePackageModes(packageRoot: string): void {
 // package.json already ships src/** so the generated artifact is embedded.
 if (import.meta.main) {
   generateCompatibilityVersionManifest(root);
+  const installAssets = join(root, "assets", "install");
+  mkdirSync(installAssets, { recursive: true });
+  copyFileSync(join(root, "bun.lock"), join(installAssets, "bun.lock.jsonc"));
   normalizePackageModes(root);
 }

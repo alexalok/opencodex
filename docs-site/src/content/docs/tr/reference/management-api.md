@@ -52,9 +52,7 @@ kontrol paneli kaynağına bağlanır. Güvenli istekler bu kaynakla eşleşmeli
 Güvenli olmayan yöntemler ayrıca tarayıcı `Origin`'ini ve oturumun CSRF
 belirtecini gerektirir.
 
-Uzak bağlantıları da içeren veri düzlemi kimlik doğrulaması gerektiğinde oturum
-verilmesi devre dışı bırakılır. Uzak bir operatör ham yönetici belirteci ile
-kimlik doğrulaması yapmalıdır; geri döngü tarzı bir GUI oturumu basılmaz.
+Veri düzlemi kimlik doğrulaması gerektiğinde otomatik yerel oturum açılmaz. Hub üzerinde panonun kullandığı HTTPS origin değerini tam olarak belirterek `ocx gui pair --origin <dashboard-origin>` komutunu çalıştırın. Tek kullanımlık kodu aynı tarayıcıya girin. Uzak oturum 12 saat geçerlidir ve her yetkili istek bu süreyi yeniler. Olağan yönetim işlemleri için yönetici belirtecini de kullanabilirsiniz.
 
 ## Yaygın hatalar
 

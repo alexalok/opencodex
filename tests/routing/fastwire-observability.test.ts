@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { AdapterRequest } from "../../src/adapters/base";
 import { createOpenAIChatAdapter } from "../../src/adapters/openai-chat";
@@ -27,6 +28,8 @@ import type { ExpectedPriceOverlay } from "../../src/usage/expected-prices";
 import { normalizeUsageEntryForTest } from "../../src/usage/log";
 import { createTestTranslatorBudget, withTestTranslatorBudget } from "../helpers/translator-budget";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns(["example.test", "fixture.example.test", "openrouter.ai"]);
 
 let releaseSpendHome: (() => void) | undefined;
 afterEach(() => {

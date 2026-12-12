@@ -27,6 +27,10 @@ import type { OcxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns(["chatgpt.com"]);
+
 const MAIN = mainAccount.MAIN_CODEX_ACCOUNT_ID;
 const accountId = "reserve-workspace-fixture";
 let home: string;
@@ -54,7 +58,7 @@ function config(): OcxConfig {
       "custom-native": { adapter: "openai-responses", authMode: "forward",
         baseUrl: "https://chatgpt.com/backend-api/codex" },
       independent: { adapter: "openai-responses", authMode: "key", apiKey: "reserve-key-fixture",
-        baseUrl: "https://independent.example.test/v1" },
+        baseUrl: "https://independent.example/v1" },
     },
   };
 }
@@ -334,7 +338,7 @@ describe("Reserve owned auth admission", () => {
     expect(keyed.status).toBe(200);
     await keyed.text();
     expect(requests).toHaveLength(2);
-    expect(requests[1]!.url).toBe("https://independent.example.test/v1/responses");
+    expect(capturedInferenceUrl(requests[1]!).href).toBe("https://independent.example/v1/responses");
     expect(requests[1]!.headers.get("authorization")).toBe("Bearer reserve-key-fixture");
   });
 

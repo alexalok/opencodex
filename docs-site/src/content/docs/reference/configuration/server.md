@@ -34,7 +34,7 @@ passthrough, including native WebSocket output, retain their existing stop behav
 | `search.timeoutMs?` | `number` | `200000` | Whole-request deadline in milliseconds for hosted `/v1/alpha/search`. A longer budget also allows the upstream to stay silent beyond 200 seconds, including over SOCKS5. |
 | `offlineResendWaitSec?` | `number` | off | Opt-in wait after the provider's name fails to resolve (DNS `ENOTFOUND` or `EAI_AGAIN`), for example while a laptop wakes or changes Wi-Fi. OpenCodex checks DNS once a second for the name the request resolves (the provider's, or the outbound proxy's when one carries the request) for up to this many seconds (maximum 300) and then resends the request once. Nothing reached the provider, so the resend cannot repeat its work, and it counts against the request's existing send budget. Only the first send of a `/v1/responses` request waits: a combo moves on to its next member instead, and a refused or unreachable connection, an IP-literal provider or proxy address, a failure on a later retry, a second DNS failure, an exhausted wait or a cancelled request returns the original error at once. Each DNS check is itself bounded by the wait and by client cancellation. Vertex AI and Antigravity (Google Cloud Code Assist), Kiro, Cursor, Zed, Command Code and MiMo Free own their transport and keep their own retry behavior; direct Google AI Studio uses the wait. Unset or `0` keeps today's immediate 502. |
 | `shutdownTimeoutMs?` | `number` | `5000` | Graceful drain deadline before active turns are aborted. |
-| `websockets?` | `boolean` | `false` | Advertise and admit the client-facing Responses WebSocket path. False keeps clients on HTTP/SSE; it does not disable an eligible canonical ChatGPT upstream WS optimization. Complete-input requests may reuse an upstream connection within the same selected credential, account, thread and turn; changed handshake policy or missing identity keeps requests on separate connections. This does not trim HTTP input or create previous-response IDs. |
+| `websockets?` | `boolean` | `false` | Advertise and admit the client-facing Responses WebSocket path. A keyed connection closes with code 1008 when its credential is no longer current. Reconnect with the current credential. False keeps clients on HTTP/SSE; it does not disable an eligible canonical ChatGPT upstream WS optimization. Complete-input requests may reuse an upstream connection within the same selected credential, account, thread and turn; changed handshake policy or missing identity keeps requests on separate connections. This does not trim HTTP input or create previous-response IDs. |
 | `codexNativeSteering?` | `boolean` | `false` | Experimental, native-only mid-turn steering on the Responses WebSocket endpoint. Requires `websockets: true`, a compatible upstream/client, and a pinned account/model/tool surface. Validated generation settings can change in explicit saved-result continuations. Does not enable translated models or HTTP fallback. See [native steering](/guides/codex-integration/#experimental-native-mid-turn-steering). |
 | `codexNativeInjection?` | `boolean` | `false` | Experimental saved function-result injection on compatible native multi-agent WebSocket turns. Requires `websockets: true`, explicit `multi_agent.enabled`, and an eligible provider. Separate from steering; no automatic tool rerun or recovery create. See [native injection](/guides/codex-integration/#experimental-native-function-result-injection). |
 | `nativeReasoningRetention?` | `{ modelSwitch?: boolean; accountSwitch?: boolean }` | both `false` | Permit reasoning ciphertext forwarding across a known model or account change on the same canonical ChatGPT backend. Account retention is experimental. See [Native reasoning retention](#native-reasoning-retention). |
@@ -360,6 +360,13 @@ enters a service definition or argv. A foreground `ocx start` applies the same p
 environment, then `OCX_API_TOKEN_FILE`, then the installed `service-api-token` — so it binds a
 non-loopback hostname without an exported token too.
 
+For a connected hub client (including Remote Link), service install, repair, and update restarts
+check an exported `OPENCODEX_API_AUTH_TOKEN` against the connection's recorded token fingerprint.
+If it differs but the existing `service-api-token` matches, the file is kept and a warning says
+the variable was ignored. If no matching file exists, provisioning stops: restore the matching
+hub-issued key or reconnect to the hub before retrying. No token value is printed. Standalone
+and hub-home installs retain the precedence above; an exported matching client key is accepted.
+
 A **management admin token** is refused in either place it can appear — the environment variable or
 a reused `service-api-token` file — and the message names the remedy for that place: unset the
 variable, or delete the file and run `ocx service repair`. Both checks run before the loopback
@@ -532,7 +539,7 @@ and the remove confirmation. The desktop tray surfaces keep showing the masked f
 
 Turn it off when you run many accounts on a machine you control and cannot tell them apart from
 masked forms. Read the flag as a disclosure decision rather than a display preference: management
-is not always loopback, so on a hub configured with `remoteGui` an unmasked address reaches every
+can be remote, so on a hub with remote dashboard access an unmasked address reaches every
 management principal that can reach the hub, not only someone sitting at the machine. The flag
 moves only the email field — tokens, refresh tokens, and account identifiers stay redacted either
 way.
@@ -613,11 +620,17 @@ There is no dashboard control for this yet; set it in `config.json` or with
 
 ## Catalog auto-refresh (`catalogAutoRefresh`)
 
-Enabled by default when OpenCodex manages your local Codex client: the section or `enabled`
-may be absent. The proxy refreshes its model catalog every 60 minutes, with one initial refresh
-about three minutes after startup. When the Codex integration is turned off, or the instance
-runs as a hub or beside another live proxy, background refresh runs only with an explicit
-`"enabled": true`, and it never reads Codex sources.
+Enabled by default when OpenCodex manages your local Codex client or runs as a hub:
+the section or `enabled` may be absent. Refresh runs every 60 minutes, with one initial refresh
+about three minutes after startup. A hub without a managed local client discovers native models
+using its stored ChatGPT Pool accounts, without reading the host's native Codex login, probing
+its runtime, or writing its local client catalog/config by default. Explicit `"enabled": true`
+keeps the existing local catalog convergence after discovery. Hub catalog downloads include discovered
+models without writing the host catalog, so connected clients receive them on their next sync. Other instances with the Codex integration
+turned off, or instances beside another live proxy, retain opt-in refresh (`"enabled": true`)
+without reading Codex sources.
+
+Catalog downloads still require an existing persisted catalog; without one, the endpoint returns 404. Automatic discovery does not bootstrap a complete client catalog.
 
 ```json
 {
@@ -630,7 +643,7 @@ runs as a hub or beside another live proxy, background refresh runs only with an
 | `enabled` | `true` | Set to `false` to disable automatic refresh. |
 | `intervalMinutes` | `60` | Refresh cadence; positive values below 15 are clamped to 15. `0` disables refresh. |
 
-Each refresh observes the selected Codex runtime's bundled catalog, then warms authenticated
+For a managed local client, each refresh observes the selected Codex runtime's bundled catalog, then warms authenticated
 Codex model rosters before converging the served list. Source failures use existing evidence
 and retry on a later tick. Cadence and enablement edits take effect on a subsequent tick.
 
@@ -1270,20 +1283,17 @@ intended account and workload.
 
 ## Remote Hub keys and defaults
 
-`runtimeRole` defaults to `standalone`. A hub uses `hub.managementPublicOrigin`, loopback-only `hub.managementIngress` (`enabled:false` when absent), and exact `remoteGui.allowedTailscaleUsers` (empty when absent). A client data key lives in `service-api-token`, never `config.json`; rotation may temporarily create `service-api-token.prev`. Usage stores are not mirrored.
+`runtimeRole` defaults to `standalone`. A hub uses `hub.managementPublicOrigin`, loopback-only `hub.managementIngress` (`enabled:false` when absent) and operator-issued dashboard pairing. A client data key lives in `service-api-token`, never `config.json`; rotation may temporarily create `service-api-token.prev`. Usage stores are not mirrored.
 
 | Key | Type | Default when absent | What it does |
 | --- | --- | --- | --- |
 | `hub.managementPublicOrigin` | string | unset | The canonical browser-reachable management origin a hub advertises, for example the HTTPS origin Tailscale Serve prints. It is what `/readyz` reports as `managementUrl` while `runtimeRole` is `hub`; with it unset the hub falls back to whatever origin each request arrived on, so a client behind a different frontend can be handed an address it cannot reach. |
 | `hub.dataPublicOrigin` | string | unset | The canonical origin a remote client should dial for the **data** plane, for example the HTTPS origin a TLS frontend publishes in front of the tailnet bind. Advisory only: it is never a bind address and changing it moves no socket. `ocx hub invite` prints it as the positional URL of the `ocx connect` line, falling back to `http://<hostname>:<port>` — which is a LAN/tailnet address a remote machine may not be able to reach over TLS, so set this on any hub with a frontend. Unlike most optional keys it is **not** silently dropped when malformed: a typo is rejected at write time, because falling back to the bind address is exactly what the field exists to avoid. |
 | `hub.managementIngress` | `{enabled:false}` or `{enabled:true, port}` | `{enabled:false}` | An extra management-only listener for a local HTTPS frontend. The hostname is not configurable: when enabled the socket always binds `127.0.0.1`, and only GUI, session-bootstrap, and management API routes are admitted. Data-plane routes are rejected before dispatch. |
-| `remoteGui.allowedTailscaleUsers` | string[] | `[]` (empty — nobody) | Exact Tailscale login identities allowed to be issued an automatic remote GUI session. The `Tailscale-User-Login` header is trusted **only** on the separate management ingress; an empty list means no remote identity can mint a session, which is the safe default rather than an oversight. Identities are compared exactly, so a typo silently denies access. |
+| `remoteGui.allowedTailscaleUsers` | string[] | `[]` | Retired. Existing configurations still load. To authorize a remote browser, run `ocx gui pair --origin <dashboard-origin>` on the hub and enter the one-time code in the browser. |
 | `remoteGui.allowInsecureHttp` | boolean | unset | **Retired — has no effect.** It once permitted a one-time pairing exchange over non-loopback plaintext HTTP. A pairing grant now crosses loopback or authenticated HTTPS only. The key is still parsed so an existing `config.json` keeps loading (the schema is strict, and dropping the key outright would make an older config fail to load entirely); a persisted `true` is reported once and then ignored. Remove it from your config. |
 
-A hub that is reachable from a browser needs `hub.managementPublicOrigin` and at least one entry
-in `remoteGui.allowedTailscaleUsers`. Setting the origin without the user list produces a hub that
-advertises itself correctly and then refuses every session; setting the user list without the
-origin produces sessions pointed at whichever origin the request happened to use.
+Set `hub.managementPublicOrigin` to the exact HTTPS origin the browser uses so the hub can issue pairing grants for that origin.
 
 `dataPublicOrigin` and `managementPublicOrigin` are two independent advertisements, and on a real
 deployment they are two different sockets: management is the loopback-only ingress published on 443,

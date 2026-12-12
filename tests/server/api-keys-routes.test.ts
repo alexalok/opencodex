@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { loadConfig, readConfigDiagnostics, saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import { findAvailablePort } from "../../src/server/ports";
-import { createManagementSessionControl, initializeManagementAuthState, issueGuiSession } from "../../src/server/management-auth";
-import { createGuiPairingGrant } from "../../src/server/gui-session";
+import { createManagementSessionControl, initializeManagementAuthState } from "../../src/server/management-auth";
+import { createGuiPairingGrant, mintSession } from "../../src/server/gui-session";
 import { handleOauthAccountRoutes } from "../../src/server/management/oauth-account-routes";
 import type { ManagementContext } from "../../src/server/management/context";
 import { isDataPlaneAdmissionSecret } from "../../src/server/auth-cors";
@@ -481,13 +481,7 @@ describe("POST /api/keys/reveal", () => {
     const state = initializeManagementAuthState(config);
     if (!state.available) throw new Error("expected management state");
     const control = createManagementSessionControl(state);
-    const tailscaleRequest = new Request("https://hub.example.test/opencodex-session", {
-      headers: { Host: "hub.example.test", Origin: "https://dashboard.example.test",
-        "Tailscale-User-Login": "alice@example.test" },
-    });
-    expect(issueGuiSession(tailscaleRequest, config, state, { trustedTailscaleIngress: false })).toBeNull();
-    const session = issueGuiSession(tailscaleRequest, config, state, { trustedTailscaleIngress: true })!;
-    expect(session).not.toBeNull();
+    const session = mintSession("https://hub.example.test", "https://dashboard.example.test", "pairing", state, Date.now());
     const request = (overrides: Record<string, string> = {}) => new Request("https://hub.example.test/api/keys/reveal", {
       method: "POST", headers: { Host: "hub.example.test", Origin: session.browserOrigin,
         "x-opencodex-gui-origin": session.browserOrigin, "x-opencodex-api-key": session.token,
@@ -496,6 +490,9 @@ describe("POST /api/keys/reveal", () => {
     const before = session.expiresAt;
     expect(control.canRevealDataKeys?.(request(), config)).toBe(true);
     expect(session.expiresAt).toBe(before); // This check cannot extend authority.
+    const proxySession = mintSession(session.serverOrigin, session.browserOrigin, "tailscale-identity", state, Date.now());
+    expect(control.canRevealDataKeys?.(request({ "x-opencodex-api-key": proxySession.token,
+      "x-opencodex-csrf-token": proxySession.csrfToken }), config)).toBe(false);
     expect(control.canRevealDataKeys?.(request({ "x-opencodex-csrf-token": "wrong" }), config)).toBe(false);
     expect(control.canRevealDataKeys?.(request({ Origin: "https://foreign.example.test" }), config)).toBe(false);
     expect(control.canRevealDataKeys?.(request({ "x-opencodex-api-key": state.token }), config)).toBe(false);
@@ -1068,4 +1065,43 @@ describe("apiKeys config compatibility", () => {
     expect((loaded.apiKeys ?? []).map(k => k.key)).toEqual(["ocx_data_realkey"]);
     expect(ownAdmissionTokens(loaded)).toEqual(["ocx_data_realkey"]);
   });
+});
+
+test("quota read grant defaults denied, requires boolean, persists and survives rotation", async () => {
+  const config = baseConfig();
+  saveConfig(config);
+  const server = startServer(0);
+  try {
+    const created = await keysRequest(server, "POST", { name: "quota client", allowQuotaRead: true });
+    const id = created.json.id as string;
+    expect(loadConfig().apiKeys![0]!.allowQuotaRead).not.toBe(true);
+    expect((await keysRequest(server, "PATCH", { id, allowQuotaRead: "true" })).status).toBe(400);
+    expect((await keysRequest(server, "PATCH", { id, allowQuotaRead: true })).status).toBe(200);
+    expect(loadConfig().apiKeys![0]!.allowQuotaRead).toBe(true);
+    const rotated = await managementRequest(server, "/api/keys/rotate", "POST", { id });
+    expect((await managementRequest(server, "/api/keys/rotate/commit", "POST", { id, rotationId: rotated.json.rotationId })).status).toBe(200);
+    expect(loadConfig().apiKeys![0]!.allowQuotaRead).toBe(true);
+    expect((await keysRequest(server, "GET")).json.keys).toEqual(expect.arrayContaining([expect.objectContaining({ id, allowQuotaRead: true })]));
+    expect((await keysRequest(server, "PATCH", { id, allowQuotaRead: false })).status).toBe(200);
+    expect(loadConfig().apiKeys![0]!.allowQuotaRead).toBe(false);
+  } finally { server.stop(true); }
+});
+
+test("hub quota route requires explicit configured grant even on loopback", async () => {
+  const config = { ...baseConfig(), runtimeRole: "hub" as const, apiKeys: [{ id: "fixture-client", name: "client", key: "fixture-quota-key", createdAt: "", allowQuotaRead: true }] };
+  saveConfig(config);
+  const server = startServer(0);
+  try {
+    const read = (key?: string, method = "GET", suffix = "") => fetch(new URL(`/v1/hub-quota${suffix}`, server.url), { method, headers: key ? { "x-opencodex-api-key": key } : {} });
+    expect((await read()).status).toBe(401);
+    expect((await read(ADMIN_TOKEN)).status).toBe(401);
+    expect((await read("fixture-quota-key", "POST")).status).toBe(405);
+    expect((await read("fixture-quota-key", "OPTIONS")).status).toBe(405);
+    expect((await read("fixture-quota-key", "GET", "?refresh=1")).status).toBe(400);
+    const response = await read("fixture-quota-key");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({ schemaVersion: 1, providers: { openai: { enabled: false, accounts: [] }, anthropic: { enabled: false, accounts: [] } } });
+
+  } finally { server.stop(true); }
 });

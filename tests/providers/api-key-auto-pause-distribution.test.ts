@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,6 +31,8 @@ afterEach(() => {
   else process.env.OPENCODEX_HOME = previousHome;
   removeTreeWithRetry(home);
 });
+useFixtureInferenceDns(["example.test"]);
+
 function fixture() {
   const config = getDefaultConfig();
   config.providers = { fixture: { adapter: "openai-chat", authMode: "key", baseUrl: "https://example.test/v1",

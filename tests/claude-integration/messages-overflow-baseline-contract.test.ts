@@ -23,10 +23,11 @@ test("#8128 shared overflow predicate changes only in the documented 5xx and con
   expect(predicate.split(currentExceeds)).toHaveLength(2);
   expect(digest(predicate.replace(addition, "").replace(currentExceeds, baselineExceeds))).toBe("d1d3fd370bcc625c9638f63ff57498456e66b58cf1e258be028bc4d3318493fa");
 });
-test("#8128 behavior suite retains origin/dev source", () => {
-  const source = readFileSync(repoPath("tests/claude-integration/claude-uncoded-context-overflow.test.ts"));
-  expect(source.length).toBeGreaterThan(0);
-  expect(digest(source)).toBe("d5d0573f377c5d7894bff343a0bd9cebec46df5bc405b112238862479a3e7328");
+test("#8128 behavior suite retains origin/dev source apart from fork DNS fixture setup", () => {
+  const source = readFileSync(repoPath("tests/claude-integration/claude-uncoded-context-overflow.test.ts"), "utf8");
+  const fixture = 'import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";\n\nuseFixtureInferenceDns();\n\n';
+  expect(source.split(fixture)).toHaveLength(2);
+  expect(digest(source.replace(fixture, ""))).toBe("d5d0573f377c5d7894bff343a0bd9cebec46df5bc405b112238862479a3e7328");
 });
 
 test("retained overflow scratch is outside nested test sandboxes and junction aliases", () => {

@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,6 +13,8 @@ import type { RequestLogContext } from "../../src/server/request-log";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { configureSharedSpendLedger, sharedSpendLedger, spendPolicyFromConfig } from "../../src/lib/spend-reservation-ledger";
+
+useFixtureInferenceDns(["api.deepseek.com", "api.openai.com", "chatgpt.com"]);
 
 const originalFetch = globalThis.fetch;
 
@@ -161,8 +164,8 @@ describe("compact handoff route admission namespacing", () => {
         } };
       }
       const calls: Array<{ host: string; path: string }> = [];
-      globalThis.fetch = (async (input: RequestInfo | URL) => {
-        const url = new URL(input instanceof Request ? input.url : String(input));
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = capturedInferenceUrl(input, init);
         calls.push({ host: url.hostname, path: url.pathname });
         if (url.hostname === "api.openai.com") {
           return Response.json({ error: { message: "The usage limit has been reached" } }, { status: 429 });
@@ -214,7 +217,7 @@ describe("compact handoff route admission namespacing", () => {
       const sends: string[] = [];
       const quota = { error: { message: "The usage limit has been reached" } };
       globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = new URL(input instanceof Request ? input.url : String(input));
+        const url = capturedInferenceUrl(input, init);
         const { model } = JSON.parse(String(init?.body)) as { model: string };
         sends.push(`${url.pathname}:${model}`);
         if (model === "primary") return Response.json(quota, { status: 429 });
@@ -260,8 +263,8 @@ describe("compact handoff route admission namespacing", () => {
       const logCtx: RequestLogContext = { model: "", provider: "", spendInputEstimateTokens: 100 };
       const root = "compact-routed-key-retry";
       const ledger = sharedSpendLedger();
-      globalThis.fetch = (async (input: RequestInfo | URL) => {
-        const { pathname } = new URL(input instanceof Request ? input.url : String(input));
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const { pathname } = capturedInferenceUrl(input, init);
         sends.push(pathname);
         expect(ledger.snapshot("root", root)?.reserved).toBe(sends.length * 100);
         return pathname.endsWith("/compact") ? Response.json({ error: { message: "No native endpoint" } }, { status: 404 })

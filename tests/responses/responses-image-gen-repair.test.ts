@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   imageGenToolCallAliases,
@@ -13,6 +14,8 @@ import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 let releaseSpendHome: (() => void) | undefined;
 
 // Direct physical dispatch needs the writer lease to prevent spend-ledger ownership failures.
+useFixtureInferenceDns(["fixture.test"]);
+
 const takeSpendHome = (): void => { releaseSpendHome ??= acquireOwnedSpendHome(); };
 
 afterEach(() => {

@@ -47,7 +47,6 @@ export interface GuiPairingGrantRecord {
 export interface PairingAttemptContext {
   ingress: "public" | "hub-management";
   peerAddress: string | null;
-  tailscaleUser: string | null;
   browserOrigin: string;
 }
 
@@ -62,7 +61,6 @@ export interface GuiSessionState {
 }
 
 export interface GuiSessionRequestContext {
-  trustedTailscaleIngress: boolean;
   now?: number;
 }
 
@@ -170,40 +168,18 @@ export function mintSession(
   };
 }
 
-function tailscaleLoginAllowed(req: Request, config: OcxConfig): boolean {
-  const login = req.headers.get("Tailscale-User-Login");
-  if (!login) return false;
-  return (config.remoteGui?.allowedTailscaleUsers ?? []).some(user => user === login);
-}
-
 export function issueGuiSession(
   req: Request,
   config: OcxConfig,
   state: GuiSessionState,
-  context: GuiSessionRequestContext = { trustedTailscaleIngress: false },
+  context: GuiSessionRequestContext = {},
 ): GuiSessionBootstrap | null {
-  if (req.method !== "GET") return null;
+  // Remote dashboards bootstrap through the one-time pairing exchange or a remembered device.
+  if (req.method !== "GET" || isApiAuthRequired(config)) return null;
   const host = parseHttpHost(req.headers.get("Host"));
-  if (!host) return null;
-  const now = context.now ?? Date.now();
-
-  if (!isApiAuthRequired(config)) {
-    if (!isLoopbackHostname(host.hostname) || !isAllowedManagementOrigin(req, config)) return null;
-    const origin = managementRequestOrigin(req, config);
-    return origin ? mintSession(origin, origin, "loopback", state, now) : null;
-  }
-
-  if (
-    config.runtimeRole !== "hub"
-    || !context.trustedTailscaleIngress
-    || !tailscaleLoginAllowed(req, config)
-    || !isAllowedManagementOrigin(req, config)
-  ) return null;
-  const serverOrigin = managementRequestOrigin(req, config);
-  if (!serverOrigin || new URL(serverOrigin).protocol !== "https:") return null;
-  const browserOrigin = canonicalGuiBrowserOrigin(req.headers.get("Origin") ?? serverOrigin);
-  if (!browserOrigin || !isRemoteGuiBrowserOriginAllowed(browserOrigin, config)) return null;
-  return mintSession(serverOrigin, browserOrigin, "tailscale-identity", state, now);
+  if (!host || !isLoopbackHostname(host.hostname) || !isAllowedManagementOrigin(req, config)) return null;
+  const origin = managementRequestOrigin(req, config);
+  return origin ? mintSession(origin, origin, "loopback", state, context.now ?? Date.now()) : null;
 }
 
 function pairingGrantDigest(grant: string): string {
@@ -211,11 +187,7 @@ function pairingGrantDigest(grant: string): string {
 }
 
 function pairingSourceKey(context: PairingAttemptContext): string {
-  const identity = context.ingress === "hub-management" && context.tailscaleUser
-    ? `tailscale:${context.tailscaleUser}`
-    : context.peerAddress
-      ? `peer:${context.peerAddress}`
-      : "anonymous";
+  const identity = context.peerAddress ? `peer:${context.peerAddress}` : "anonymous";
   return createHash("sha256").update(identity).digest("base64url");
 }
 
@@ -362,7 +334,6 @@ export function consumeGuiPairingGrant(
   const context = attemptContext ?? {
     ingress: "public",
     peerAddress: null,
-    tailscaleUser: null,
     browserOrigin,
   };
   // Source throttling is only a cost bound for invalid guesses. Look up the grant

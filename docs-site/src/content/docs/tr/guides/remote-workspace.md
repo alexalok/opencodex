@@ -67,6 +67,8 @@ ayarlamayın.
 
 ## Executor eşleştirme
 
+Hub üzerinde panonun kullandığı HTTPS origin değerini tam olarak belirterek `ocx gui pair --origin <dashboard-origin>` komutunu çalıştırın. Tek kullanımlık kodu aynı tarayıcıya girin.
+
 1. Hub kontrol panelinde **Remote Workspace** açın.
 2. **Create pairing code** seçin.
 3. Bilgisayar 2'de açığa çıkarmak istediğiniz proje dizinine geçin.

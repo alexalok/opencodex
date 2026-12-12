@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -131,6 +132,8 @@ async function probe(options: {
     }
   }
 }
+
+useFixtureInferenceDns(["api.anthropic.com", "api.x.ai", "synthetic.invalid", "x.test"]);
 
 describe("translated Responses pre-header reset replay (#6510)", () => {
   test("a bare opt-in replays identical chat bytes once and charges both sends", async () => {

@@ -57,6 +57,9 @@ process.on("exit", () => {
   process.stdout.write(`UPDATE_LEASE_PROBE:${JSON.stringify(trace)}\n`);
 });
 
+const version = await import("../../src/lib/package-version");
+mock.module(repoPath("src/lib/package-version.ts"), () => ({ ...version, forkRelease: false }));
+
 const service = await import("../../src/service");
 mock.module(repoPath("src/service.ts"), () => ({ ...service,
   serviceStatePaths: () => [authority],

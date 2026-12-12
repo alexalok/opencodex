@@ -20,6 +20,10 @@ import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { drainAndRemoveFixtureRoots } from "../helpers/fixture-teardown";
 
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns(["chatgpt.com"]);
+
 const now = Date.UTC(2026, 8, 5);
 const FALLBACK = { model: "deepseek/deepseek-chat", reasoningEffort: "low" };
 const originalFetch = globalThis.fetch;
@@ -65,7 +69,7 @@ function observe(quota: Omit<StoredAccountQuota, "updatedAt">): void {
 }
 
 function config(overrides: Partial<OcxConfig> = {}): OcxConfig {
-  return { providers: { deepseek: { adapter: "openai-responses", authMode: "key", baseUrl: "https://deepseek.example.test/v1" } }, codexAccounts: [], ...overrides } as OcxConfig;
+  return { providers: { deepseek: { adapter: "openai-responses", authMode: "key", baseUrl: "https://deepseek.example/v1" } }, codexAccounts: [], ...overrides } as OcxConfig;
 }
 
 function withPoolAccount(target: OcxConfig): OcxConfig {
@@ -121,9 +125,9 @@ describe("Direct hard-lock fallback caller identity", () => {
   }
   async function dispatch(callerToken: string, accountId: string, source?: "bearer" | "dedicated" | "x-api-key") {
     const seen: Array<{ url: string; auth: string | null; model: string }> = [];
-    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body ?? "{}"));
-      seen.push({ url: String(input), auth: new Headers(init?.headers).get("authorization"), model: body.model });
+      seen.push({ url: capturedInferenceUrl(input, init).href, auth: new Headers(init?.headers).get("authorization"), model: body.model });
       return Response.json({ id: "resp_caller_fixture", status: "completed", model: body.model,
         output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "ok" }] }],
         usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } });
@@ -273,7 +277,7 @@ describe("applyMainHardLockFallbackOverride", async () => {
     deleteAllScopedHealth("pool-a");
     const directCfg = withPoolAccount(config({
       providers: {
-        deepseek: { adapter: "openai-responses", authMode: "key", baseUrl: "https://deepseek.example.test/v1" },
+        deepseek: { adapter: "openai-responses", authMode: "key", baseUrl: "https://deepseek.example/v1" },
         openai: {
           adapter: "openai-responses",
           authMode: "forward",
@@ -296,7 +300,7 @@ describe("applyMainHardLockFallbackOverride", async () => {
     observe({ weeklyPercent: 100 });
     const cfg = config({
       providers: {
-        deepseek: { adapter: "openai-responses", authMode: "key", baseUrl: "https://deepseek.example.test/v1" },
+        deepseek: { adapter: "openai-responses", authMode: "key", baseUrl: "https://deepseek.example/v1" },
         openai: { adapter: "openai-responses", authMode: "forward", codexAccountMode: "direct", baseUrl: "https://chatgpt.com/backend-api/codex" },
       },
       codexMainAccountHardLockFallback: FALLBACK,
@@ -492,11 +496,11 @@ describe("applyMainHardLockFallbackOverride", async () => {
     } as Partial<OcxConfig>);
 
     const seen: Array<{ url: string; auth: string | null; accountId: string | null; body: Record<string, unknown> }> = [];
-    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const headers = new Headers(init?.headers);
       const parsedBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
       seen.push({
-        url: String(input),
+        url: capturedInferenceUrl(input, init).href,
         auth: headers.get("authorization"),
         accountId: headers.get("chatgpt-account-id"),
         body: parsedBody,

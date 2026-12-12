@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,6 +34,8 @@ import {
   nativeMainStartupGateSnapshot,
   waitForNativeMainStartupGate,
 } from "../../src/codex/native-profile-startup";
+
+useFixtureInferenceDns(["chat-tier.example.test", "chatgpt.com"]);
 
 function budgetedChatOutbound(module: typeof import("../../src/chat/outbound")) {
   const translatorBudget = createTestTranslatorBudget();

@@ -102,7 +102,6 @@ import {
   isAllowedRequestOrigin,
   isAllowedManagementOrigin,
   isApiAuthRequired,
-  isLoopbackHostname,
   markDashboardProxyPeer,
   markTrustedHubManagementRequest,
   jsonResponse,
@@ -227,7 +226,7 @@ import { withGrokSessionIdentity } from "../../grok/session-identity";
 import { withCallerSessionIdentity } from "../caller-session-identity";
 import { agentAssertionUnsupportedResponse, hasAgentAssertionAuthorization } from "../../lib/authorization-scheme";
 import { runTurnStateCallerScope } from "../turn-state-handles";
-import { classifyRequestPeer, runWithRequestPeer } from "../../lib/request-peer-scope";
+import { classifyRequestPeer, currentRequestIsLocal, runWithRequestPeer } from "../../lib/request-peer-scope";
 
 export {
   claudeInterceptRouteAllowed,
@@ -411,6 +410,11 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         return new Response(response.body, { status: 503, headers });
       }
 
+      if (url.pathname === "/v1/hub-quota") {
+        const { handleHubQuota } = await import("../hub-quota");
+        return withCors(await handleHubQuota(req, config, undefined, policy), req, policy);
+      }
+
       if (req.method === "OPTIONS") {
         // /readyz is exact-GET only; OPTIONS (like POST and the trailing-slash
         // path) must answer the deterministic JSON 404, never the generic 204
@@ -560,8 +564,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
           : Response.json({ error: "Remote Workspace WebSocket upgrade failed." }, { status: 426 });
       }
 
-      // Responses WebSocket (phase 120.2). Codex upgrades the same /v1/responses path; auth is
-      // handshake-time only, so capture inbound headers and thread them into the pipeline.
+      // Capture the upgrade's admission identity separately from headers used to build turns.
       if (url.pathname === "/v1/responses" && req.headers.get("upgrade")?.toLowerCase() === "websocket") {
         if (isDraining()) {
           return drainingResponse(req, policy);
@@ -718,7 +721,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
           return withManagementCors(response, req, config);
         }
         if (url.pathname === GUI_PAIR_PATH || url.pathname === DESKTOP_GUI_PAIR_PATH) {
-          if (url.pathname === DESKTOP_GUI_PAIR_PATH && (!trustedLoopbackForIngress(ingress, config.hostname ?? "127.0.0.1")
+          if (url.pathname === DESKTOP_GUI_PAIR_PATH && (!trustedLoopbackForIngress(ingress, config.hostname ?? "127.0.0.1", currentRequestIsLocal())
             || !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(requestServer.requestIP(req)?.address ?? "")
             || localManagementAuth.port !== config.port)) return Response.json({ error: "desktop_authorization_required" }, { status: 403 });
           if (req.method !== "POST" || principal !== "gui-pair-capability" || !managementAuth.available) {
@@ -741,7 +744,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
           }
         }
         const mgmtResponse = await handleManagementAPI(req, url, config, requestManagementApiDeps, principal, managementSessionControl, {
-          trustedLoopback: trustedLoopbackForIngress(ingress, config.hostname ?? "127.0.0.1")
+          trustedLoopback: trustedLoopbackForIngress(ingress, config.hostname ?? "127.0.0.1", currentRequestIsLocal())
             && (!url.pathname.startsWith("/api/codex/desktop-compatibility/")
               || ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(requestServer.requestIP(req)?.address ?? "")),
           guiSessionIssuance: managementSessionIssuance(req, managementAuth),
@@ -777,7 +780,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
           return withCors(formatErrorResponse(403, "origin_rejected", "cross-origin data-plane request blocked"), req, policy);
         }
         const { serializePersistedCatalog, persistedCodexVersion, MAX_REMOTE_CATALOG_BYTES } = await import("../catalog-download");
-        const serialized = await serializePersistedCatalog();
+        const serialized = await serializePersistedCatalog(config);
         if (serialized.body === null) {
           // Built directly rather than through formatErrorResponse: that helper derives
           // `code` from the status and message via classifyError, and these two need stable,
@@ -1904,9 +1907,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
 
       if (url.pathname === "/opencodex-session") {
         if (req.method === "GET") {
-          const session = issueGuiSession(req, config, managementAuth, {
-            trustedTailscaleIngress: ingress === "hub-management",
-          });
+          const session = issueGuiSession(req, config, managementAuth);
           return session
             ? withManagementCors(serveSessionBootstrap(session), req, config)
             : withManagementCors(new Response(null, { status: 401, headers: { "Cache-Control": "no-store" } }), req, config);
@@ -1946,7 +1947,6 @@ export function createServeOptions(ctx: ServeOptionsContext) {
             ? consumeGuiPairingGrant(req, body, config, managementAuth, Date.now(), {
               ingress: ingress === "hub-management" ? "hub-management" : "public",
               peerAddress: requestServer.requestIP(req)?.address ?? null,
-              tailscaleUser: ingress === "hub-management" ? req.headers.get("Tailscale-User-Login") : null,
               browserOrigin: req.headers.get("Origin") ?? "",
             })
             : null;
@@ -1963,9 +1963,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         return withCors(formatErrorResponse(404, "not_found", messagesUnknownEndpointMessage(req)), req, policy);
       }
       const guiSessionCandidate = req.method === "GET" && (url.pathname === "/" || !url.pathname.includes("."))
-        ? issueGuiSession(req, config, managementAuth, {
-          trustedTailscaleIngress: ingress === "hub-management",
-        })
+        ? issueGuiSession(req, config, managementAuth)
         : null;
       const guiFile = serveGuiFile(
         url.pathname,

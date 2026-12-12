@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +18,8 @@ import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
 import { responsesSuccess } from "../helpers/combo-failover-upstream";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["fixture.test", "chatgpt.com"]);
 
 const originalFetch = globalThis.fetch;
 const previousHome = process.env.OPENCODEX_HOME;
@@ -79,7 +82,7 @@ async function run(body: unknown, streamEvent?: Record<string, unknown>, committ
   expect(callerDirectAuth).not.toBeNull();
   const sends: string[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
+    const url = capturedInferenceUrl(input, init);
     if (url.hostname !== (streamEvent ? "fixture.test" : "chatgpt.com") || !url.pathname.endsWith("/responses")) {
       throw new Error(`Unexpected mocked endpoint: ${url.origin}${url.pathname}`);
     }

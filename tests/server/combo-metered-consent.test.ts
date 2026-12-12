@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { expect, test } from "bun:test";
 import { loadConfig, saveConfig } from "../../src/config";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -15,6 +16,8 @@ import { handleResponses } from "../../src/server/responses";
 import { noteSubagentModelFailure, resetSubagentModelFallbackStateForTests } from "../../src/codex/subagent-model-fallback";
 import { clearComboTargetCooldowns, coolComboTarget } from "../../src/combos/failover";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns(["subscription.test", "primary.test", "paid.test"]);
 
 const key = { id: "issued", name: "issued", key: "ocx_data_" + "a".repeat(40), createdAt: "2026-10-15T00:00:00Z" };
 const admission = { kind: "configured", keyId: key.id, source: "bearer" } as const;
@@ -105,8 +108,8 @@ test("a subagent fallback that collapses a combo onto its metered target needs k
   const originalFetch = globalThis.fetch;
   const provider = (host: string) => ({ adapter: "openai-chat" as const, baseUrl: `https://${host}.test/v1`, apiKey: "k", models: ["m"] });
   const urls: string[] = [];
-  globalThis.fetch = (async (input: string | URL | Request) => {
-    urls.push(String(input));
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    urls.push(capturedInferenceUrl(input, init).href);
     return new Response(JSON.stringify({ error: { message: "boom" } }), { status: 500, headers: { "content-type": "application/json" } });
   }) as typeof fetch;
   const post = (config: OcxConfig, consented: boolean) => {

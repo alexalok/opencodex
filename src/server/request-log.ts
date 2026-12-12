@@ -1,13 +1,16 @@
+import { readBoundedResponseBody } from "../lib/bounded-body";
+import { refreshQuotaAfterRequest } from "../providers/quota/traffic-refresh";
 import { existsSync, readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { normalizeRecordedClient, type UsageClient } from "../usage/client";
 import { anthropicAccountTagField, stampApiKeyAccountLabel, usesApiKeyAccount } from "../providers/label";
+import { KEY_ACCOUNT_LOG_LABEL_RE } from "../codex/account-label";
+import { attemptAccountChanged, beginRequestAttempt, sealRequestAttemptIdentity } from "./request-log-account-rotation";
+export { beginRequestAttempt, sealRequestAttemptIdentity };
 import { finalizeProviderCacheAffinity } from "./request-log-cache-affinity";
 import { aggregateAttemptUsage } from "./request-log-attempt-usage";
 export { aggregateAttemptUsage } from "./request-log-attempt-usage";
 
-import { attemptAccountChanged, sealRequestAttemptIdentity } from "./request-log-account-rotation";
-export { sealRequestAttemptIdentity };
 import { credentialRecoveryStatus, retainRefusedAccount, sealedCredentialRefusals } from "./request-log-attempt-recovery";
 export { noteAttemptRecoveryWithheld } from "./request-log-attempt-recovery";
 import { bareVerdictRowErrorCode, captureUpstreamTerminalDiagnostics, guardedRowCopy, linkLogField, notifyLinkTurnFinal, upstreamDiagnosticLogFields, type LinkRequestLogCarrier, type UpstreamErrorDiagnostics, type UpstreamErrorPayload } from "./request-log-terminal-status";
@@ -1548,6 +1551,7 @@ function writeFinalRequestLog(
   // it ended. The ledger gives per-send usage precedence over terminal usage and keeps unknown
   // physical spend unresolved.
   logCtx.spendTracker?.settle(logCtx.usage);
+  if (!logCtx.localTerminalReason) refreshQuotaAfterRequest(logCtx);
   const existing = finalizedUsage(
     logCtx.providerAdapter ?? logCtx.provider,
     logCtx.usage,
@@ -1804,23 +1808,22 @@ function finalizedUsage(
   };
 }
 
-export function beginRequestAttempt(
-  ordinal: number,
-  provider: string,
-  model: string,
-  adapter: string,
-): PersistedUsageAttempt {
-  return {
-    ordinal,
-    provider,
-    model,
-    adapter,
-    status: 0,
-    durationMs: 0,
-    sendCount: 0,
-    recoveryKinds: [],
-    usageStatus: "unreported",
-  };
+/** Preserve metered JSON failures before key recovery consumes/cancels their body. */
+export async function recordKeyAttemptFailure(logCtx: RequestLogContext, response: Response, signal?: AbortSignal): Promise<void> {
+  const attempt = logCtx.activeAttempt;
+  if (!attempt || !KEY_ACCOUNT_LOG_LABEL_RE.test(attempt.accountLogLabel ?? "")) return;
+  attempt.status = response.status;
+  const cancelOriginal = (): void => { try { void response.body?.cancel().catch(() => {}); } catch { /* closed */ } };
+  signal?.addEventListener("abort", cancelOriginal, { once: true });
+  try {
+    if (signal?.aborted) { cancelOriginal(); return; }
+    const body = await readBoundedResponseBody(response.clone(), { signal, totalTimeoutMs: 1000, inactivityTimeoutMs: 1000 });
+    if (body.truncated || body.oversized) return;
+    const value = JSON.parse(body.text);
+    const usage = usageFromResponsesPayload(value?.usage ?? value?.response?.usage);
+    if (usage) recordKeyWireAttemptUsage(logCtx, usage);
+  } catch { /* Absent/malformed usage remains unknown; recovery still owns the response. */ }
+  finally { signal?.removeEventListener("abort", cancelOriginal); }
 }
 
 /** Add raw per-response usage before a bridge combines multiple rounds for the client. */

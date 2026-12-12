@@ -3,8 +3,11 @@ import { handleResponses } from "../../src/server/responses";
 import { explicitStallTimeoutMs } from "../../src/stall-timeout";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 
-// #8206: native Responses SSE honors stallTimeoutSec only when the operator set it explicitly.
+useFixtureInferenceDns();
+
+// Native Responses SSE bounds public upstream silence and honors operator overrides.
 const originalFetch = globalThis.fetch;
 let release: (() => void) | undefined;
 afterEach(() => { globalThis.fetch = originalFetch; release?.(); release = undefined; });
@@ -54,7 +57,7 @@ test.each(["http://127.0.0.1:8000/v1", "https://gateway.example/v1"])(
     expect(JSON.parse(failure!.slice(6)).response.error).toMatchObject({ code: "upstream_stall_timeout", message: "Upstream response body stalled for 1000ms" });
     expect(cancelled).toBe(true);
   });
-test.each([undefined, 0])("stallTimeoutSec %p leaves a public native Responses SSE body without a silence clock", async stallTimeoutSec => {
+test.each([undefined, 0])("public native Responses SSE uses its default silence clock unless explicitly disabled (%p)", async stallTimeoutSec => {
   release = acquireOwnedSpendHome();
   let source!: ReadableStreamDefaultController<Uint8Array>;
   globalThis.fetch = (async () => new Response(new ReadableStream<Uint8Array>({
@@ -80,7 +83,12 @@ test.each([undefined, 0])("stallTimeoutSec %p leaves a public native Responses S
     for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) text += decoder.decode(chunk.value);
     expect(text).toContain("FIXTURE_OK");
     expect(text).not.toContain('"type":"response.failed"');
-    expect(delays).toEqual([]);
+    if (stallTimeoutSec === undefined) {
+      expect(delays.length).toBeGreaterThan(0);
+      for (const delay of delays) expect(Math.round(delay)).toBeCloseTo(300_000, -2);
+    } else {
+      expect(delays).toEqual([]);
+    }
   } finally { spy.mockRestore(); }
 });
 test("only the explicit-budget guard is reported as a stall; other inactivity keeps the reset tail", async () => {

@@ -13,6 +13,7 @@ export interface UpdateCheckResult {
 }
 
 export interface UpdateCheckDeps {
+  forkRelease?: boolean;
   currentVersion: () => string;
   detectInstall: () => Installer;
   detectInstallOwnership?: () => InstallOwnership;

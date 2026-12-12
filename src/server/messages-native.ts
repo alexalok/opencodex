@@ -138,7 +138,7 @@ import {
 } from "./request-log";
 import { recordKeyAttemptFailure } from "./request-log-key-failure";
 import { recordObservedServedModel } from "../usage/log";
-import { fetchWithHeaderTimeout, physicalSendObserverInit, providerFetch, safeHostLabel, sendWithConnectionPolicy } from "./responses/fetch-helpers";
+import { fetchWithHeaderTimeout, physicalSendGuardInit, physicalSendObserverInit, providerFetch, safeHostLabel, sendWithConnectionPolicy } from "./responses/fetch-helpers";
 import { isLocalUpstream } from "../lib/local-upstream";
 import { resolveConnectTimeoutMs, resolveJsonBodyReadTimeoutMs } from "../stall-timeout";
 import { anthropicBillingPhysicalFetch } from "../providers/anthropic-billing-ownership";
@@ -851,6 +851,7 @@ async function runNativeMessagesAttempt(options: NativeMessagesExecution, attemp
             }
             const releaseFamily = snapshot && oauthBinding ? anthropicModelQuotaFor(oauthBinding.instance).claimAnthropicFamilyRevalidation(snapshot.accountId, route.modelId) : () => {};
             if (!releaseFamily) throw new AnthropicAccountCooldownError(1);
+            const familyGeneration = sendingBinding && anthropicModelQuotaFor(sendingBinding.instance).anthropicFamilyQuotaGeneration(sendingBinding.snapshot.accountId);
             const observeAutoPause = captureAccountAutoPauseAttempt(route.providerName, activeProvider, { config, oauth: sendingBinding?.snapshot }, headers);
             const selection = activeProvider._apiKeyAttempt;
             let dispatched: Response;
@@ -886,6 +887,15 @@ async function runNativeMessagesAttempt(options: NativeMessagesExecution, attemp
               dispatched = await fetchWithHeaderTimeout(
                 wire.url,
                 applyUpstreamRecoveryInit({ ...init, method: "POST", headers, body: wire.body,
+                  ...physicalSendGuardInit((_, _headers, afterDns) => {
+                    if (!afterDns) return;
+                    if (sendingBinding) {
+                      if (!sendOwner || !anthropicPhysicalSendOwnershipIsCurrent(sendOwner) || !nativeOAuthRouteIsCurrent(sendingBinding)
+                        || !nativeOAuthBindingIsCurrent(sendingBinding, familyGeneration)) throw new NativeOAuthSelectionChangedError();
+                    } else if (!providerApiKeySelectionIsCurrent(config, route.providerName, activeProvider)) {
+                      throw markProxyError(new Error("Native Messages key changed during DNS resolution"));
+                    }
+                  }),
                   ...physicalSendObserverInit(observeAutoPause, wire.url, () => {
                     noteProviderAttemptSend(logCtx, route.providerName, activeProvider, logCtx.usageLogInputTokens, transportRecovery ?? recovery);
                     physicalSendsUsed++;

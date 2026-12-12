@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { bindStoredCodexPoolRoutingForTests } from "../helpers/codex-pool-routing";
 import * as registry from "../../src/providers/registry";
@@ -20,6 +21,8 @@ import type { RequestLogContext } from "../../src/server/request-log";
 import type { OcxConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["chatgpt.com"]);
 
 // A native v1 gateway declaration is a protocol claim. Even when the provider row still carries a
 // Codex account mode, pool recovery (401 refresh replay, 429 alternate account) must never put a
@@ -66,7 +69,7 @@ function compactRequest(): Request {
 function installGateway(status: number): string[] {
   const gatewayAuth: string[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
+    const url = capturedInferenceUrl(input, init);
     if (url.hostname === "auth.openai.com") {
       return Response.json({ access_token: "refreshed-access", refresh_token: "rotated-refresh", expires_in: 3600 });
     }
@@ -181,7 +184,7 @@ describe("native compact account-change replay", () => {
     });
     const states: Array<string | null> = [];
     globalThis.fetch = (async (input, init) => {
-      if (String(input).includes("auth.openai.com")) return Response.json({ access_token: "refreshed-access", refresh_token: "rotated-refresh", expires_in: 3600 });
+      if (capturedInferenceUrl(input, init).href.includes("auth.openai.com")) return Response.json({ access_token: "refreshed-access", refresh_token: "rotated-refresh", expires_in: 3600 });
       states.push(new Headers(init?.headers).get("x-codex-turn-state"));
       return states.length === 1 ? Response.json({ error: "unauthorized" }, { status: 401 }) : Response.json({ object: "response.compaction", output: [] });
     }) as typeof fetch;

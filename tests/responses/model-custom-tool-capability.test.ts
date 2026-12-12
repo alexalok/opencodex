@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createResponsesPassthroughAdapter } from "../../src/adapters/openai-responses";
 import { modelCapabilitiesConfigError, sanitizeModelCapabilitiesForLoad } from "../../src/config/provider-validation";
@@ -13,6 +14,8 @@ import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+useFixtureInferenceDns(["api.openai.com"]);
 
 const rawBody = (model: string) => ({
   model,

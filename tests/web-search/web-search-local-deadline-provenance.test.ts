@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import type { AdapterFetchContext, ProviderAdapter } from "../../src/adapters/base";
 import { parseRequest } from "../../src/responses/parser";
@@ -18,6 +19,8 @@ import { handleClaudeMessages } from "../../src/server/claude-messages";
 import { handleResponses } from "../../src/server/responses";
 import { createTempHome } from "../helpers/temp-home";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns(["backup.test", "chatgpt.test", "routed.test"]);
 
 /**
  * T04-b: a web-search deadline this proxy enforces must reach the request row as local failure
@@ -333,7 +336,7 @@ describe("combo web-search deadline provenance", () => {
       releaseSpendHome = acquireOwnedSpendHome();
       const sends: string[] = [];
       globalThis.fetch = (async (input, init) => {
-        const url = String(input);
+        const url = capturedInferenceUrl(input, init).href;
         sends.push(url);
         if (backup && (url === backupUrl || sends.length === (stallOnBody ? 2 : 3))) {
           const content = url === backupUrl ? "backup answered" : "primary answered";

@@ -97,6 +97,8 @@ export async function handleRemoteWorkspaceRoutes(ctx: ManagementContext): Promi
     if (denied) return denied;
     try {
       const body = await jsonObject(req);
+      const revoked = sessionOnly(ctx);
+      if (revoked) return revoked;
       exactBodyKeys(body, ["profile", "deviceId", "rootId"], ["accessMode"]);
       if (!isRemoteWorkspaceAgentProfile(body.profile)
         || typeof body.deviceId !== "string"
@@ -121,6 +123,8 @@ export async function handleRemoteWorkspaceRoutes(ctx: ManagementContext): Promi
     if (denied) return denied;
     try {
       const body = await jsonObject(req);
+      const revoked = sessionOnly(ctx);
+      if (revoked) return revoked;
       exactBodyKeys(body, ["prompt"]);
       return response(sessions.submitPrompt(promptMatch[1]!, body.prompt), 202);
     } catch (error) {

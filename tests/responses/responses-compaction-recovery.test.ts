@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { ADAPTER_REGISTRY } from "../../src/adapters/registry";
 import { getDefaultConfig } from "../../src/config";
@@ -14,6 +15,8 @@ import { jsonUtf8Bytes } from "../../src/lib/json-byte-size";
 import type { AdapterEvent, OcxConfig, OcxParsedRequest } from "../../src/types";
 import type { RequestLogContext } from "../../src/server/request-log";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns(["api.openai.com"]);
 
 const originalFetch = globalThis.fetch;
 const sourceError: AdapterEvent = { type: "error", status: 400, code: "invalid_argument", message: "Source rejected compact fixture" };
@@ -374,8 +377,8 @@ describe("routed compaction emergency integration", () => {
     config.providers.source = { adapter: "openai-chat", authMode: "key", apiKey: "fixture-only", baseUrl: "https://source.example/v1" };
     config.providers.emergency = { adapter: "openai-chat", authMode: "key", apiKey: "fixture-only", baseUrl: "https://emergency.example/v1", ...(transient ? { transientRetryOn5xx: { attempts: 3 } } : {}) };
     const requests: string[] = [];
-    globalThis.fetch = (async (input: unknown) => {
-      const url = String(input);
+    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+      const url = capturedInferenceUrl(input as RequestInfo | URL, init).href;
       requests.push(url);
       return url.includes("source.example")
         ? Response.json({ error: { type: "invalid_request_error", code: "context_length_exceeded", message: "Source input context is full" } }, { status: 400 })
@@ -535,8 +538,8 @@ describe("routed compaction emergency integration", () => {
     const config = settings();
     config.providers["openai-apikey"] = { adapter: "openai-responses", authMode: "key", baseUrl: "https://api.openai.com/v1", apiKey: "fixture-only" };
     const urls: string[] = [];
-    globalThis.fetch = (async (input: unknown) => {
-      urls.push(String(input));
+    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+      urls.push(capturedInferenceUrl(input as RequestInfo | URL, init).href);
       return Response.json({ error: { code: "invalid_argument", message: "Native compact fixture failure" } }, { status: 400 });
     }) as typeof fetch;
     const response = await handleResponsesCompact(request({ ...body(false, false), model: "openai-apikey/gpt-4.1" }, "responses/compact"), config, { model: "", provider: "" });
