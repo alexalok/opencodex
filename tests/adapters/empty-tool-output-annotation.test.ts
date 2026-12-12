@@ -5,6 +5,7 @@ import { getProviderRegistryEntry } from "../../src/providers/registry";
 import { routedProviderConfig } from "../../src/router";
 import { handleResponses } from "../../src/server/responses/core";
 import type { OcxConfig, OcxMessage, OcxParsedRequest, OcxProviderConfig } from "../../src/types";
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 
 const ANNOTATION =
@@ -148,6 +149,7 @@ describe("openai-chat empty tool output annotation", () => {
 
 
 describe("openai-responses empty tool output annotation", () => {
+  useFixtureInferenceDns();
   const originalFetch = globalThis.fetch;
   let releaseSpendHome: (() => void) | undefined;
   afterEach(() => {
@@ -187,7 +189,7 @@ describe("openai-responses empty tool output annotation", () => {
       providers: {
         test: {
           adapter: "openai-responses",
-          baseUrl: "https://example.test",
+          baseUrl: "https://gateway.example",
           apiKey: "sk-test",
           authMode: "key",
           ...(annotate === undefined ? {} : { annotateEmptyToolOutputs: annotate }),

@@ -49,6 +49,8 @@ description: 监听、远程访问、准入密钥、超时、存储、侧车、�
 
 默认的 `127.0.0.1` 仅绑定回环地址。绑定到 `0.0.0.0` 等非回环地址时，模型请求需要 `config.apiKeys` 中的客户端密钥或共享数据令牌。管理路由 `/api/*` 使用独立的 `OPENCODEX_ADMIN_AUTH_TOKEN` 或生成的管理员令牌，在回环上也一样。数据凭据不授予管理访问权；切勿把管理员令牌交给模型客户端。
 
+对于 hub 客户端（包括 Remote Link），服务安装、修复和更新会检查 `OPENCODEX_API_AUTH_TOKEN`。若其指纹与保存的连接不符，但现有 `service-api-token` 文件匹配，则保留文件并警告该变量已被忽略。没有匹配文件时操作停止：请恢复 hub 签发的密钥或重新连接。不会输出令牌值；standalone/hub 的优先级不变。
+
 ```bash
 export OPENCODEX_API_AUTH_TOKEN="your-secret-token"
 ocx start

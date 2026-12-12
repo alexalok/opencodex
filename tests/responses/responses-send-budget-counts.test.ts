@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { shouldRetryCodexPoolAccountQuota, shouldRetryCodexPoolAccountTransient } from "../../src/server/responses/core-codex-account";
 import { consumeComboFailure } from "../../src/server/responses/core-combo-failure";
 import { fetchWithResetRetry, isNonReplayableResponse } from "../../src/lib/upstream-retry";
@@ -17,6 +18,8 @@ import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { saveCredential } from "../../src/oauth/store";
 import { createRequestExecutionBudget } from "../../src/lib/request-execution-budget";
+
+useFixtureInferenceDns(["opencode.ai"]);
 
 /**
  * One logical request, one send budget -- asserted as a COUNT, because the defect in #4546 is a
@@ -139,8 +142,8 @@ describe("upstream sends per logical request", () => {
       byUid: new Map([["swe-2", { modelUid: "swe-2", label: "SWE-2", disabled: false }]]),
     });
     const urls: string[] = [];
-    globalThis.fetch = (async input => {
-      urls.push(String(input));
+    globalThis.fetch = (async (input, init) => {
+      urls.push(capturedInferenceUrl(input, init).href);
       return new Response("busy", { status: 500 });
     }) as typeof fetch;
     const logCtx: RequestLogContext = { model: "", provider: "" };
@@ -201,8 +204,8 @@ describe("upstream sends per logical request", () => {
       byUid: new Map([["swe-2", { modelUid: "swe-2", label: "SWE-2", disabled: false }]]),
     });
     const urls: string[] = [];
-    globalThis.fetch = (async input => {
-      urls.push(String(input));
+    globalThis.fetch = (async (input, init) => {
+      urls.push(capturedInferenceUrl(input, init).href);
       return new Response(JSON.stringify({ error: { message: "busy", type: "server_error" } }), {
         status: 502,
         headers: { "content-type": "application/json" },

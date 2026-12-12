@@ -29,11 +29,15 @@ import type { OcxConfig, OcxProviderConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns(["chatgpt.com"]);
+
 const accountId = "reserve-dispatch-workspace";
 const accessToken = "reserve-dispatch-owned-fixture";
 const URL = "https://chatgpt.com/backend-api/codex/responses";
 /** A provider the operator aliased Reserve onto: same adapter, deliberately NOT canonical forward. */
-const ALIAS_URL = "https://reserve-optin-alias.example.test/v1/responses";
+const ALIAS_URL = "https://reserve-optin-alias.example/v1/responses";
 const loopbackAdmission = { kind: "loopback", source: "loopback" } as const;
 let home: string;
 let oldHome: string | undefined;
@@ -96,8 +100,8 @@ beforeEach(() => {
   spyOn(globalThis, "fetch").mockImplementation(Object.assign(async (
     input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1],
   ) => {
-    const request = input instanceof Request ? input : new Request(input, init);
-    if (request.url === "https://chatgpt.com/backend-api/wham/usage") {
+    const target = capturedInferenceUrl(input, init).href;
+    if (target === "https://chatgpt.com/backend-api/wham/usage") {
       usageReads += 1;
       return Response.json({
         account_id: accountId,
@@ -106,11 +110,11 @@ beforeEach(() => {
         additional_rate_limits: [{ limit_name: "gpt-reserve", rate_limit: { allowed: true } }],
       });
     }
-    if (request.url === URL || request.url === `${URL}/compact`) {
+    if (target === URL || target === `${URL}/compact`) {
       inferenceSends += 1;
       return inference();
     }
-    if (request.url === ALIAS_URL) {
+    if (target === ALIAS_URL) {
       inferenceSends += 1;
       return inference();
     }
@@ -289,11 +293,11 @@ describe("Reserve dispatch-time permission", () => {
     const { ctx, cfg } = await authorize();
     expect(createCodexReserveDispatchGuard(ctx, cfg, "gpt-5.6-luna", loopbackAdmission)).toBeUndefined();
     const provider: OcxProviderConfig & { fetch: typeof fetch } = {
-      adapter: "openai-responses", authMode: "key", baseUrl: "https://independent.example.test/v1",
+      adapter: "openai-responses", authMode: "key", baseUrl: "https://independent.example/v1",
       fetch: Object.assign(async () => new Response("keyed-ok"), { preconnect() {} }),
     };
     now = ctx.reserveAuthorization!.expiresAt + 1;
-    const response = await providerFetch(provider)("https://independent.example.test/v1/responses", { headers: headers("keyed") });
+    const response = await providerFetch(provider)("https://independent.example/v1/responses", { headers: headers("keyed") });
     expect(await response.text()).toBe("keyed-ok");
   });
 
@@ -479,7 +483,7 @@ describe("Reserve opt-in admission refusal", () => {
       // Kept under the 20-character body the privacy scan treats as token-looking, the same
       // shape the existing reserve fixtures use (tests/server/reserve-ingress.test.ts).
       c.providers.alias = { adapter: "openai-responses", authMode: "key", apiKey: "sk-optin-fixture",
-        baseUrl: "https://reserve-optin-alias.example.test/v1" };
+        baseUrl: "https://reserve-optin-alias.example/v1" };
     });
     await forwarded(await handleResponses(request("alias/gpt-reserve"), cfg, { model: "", provider: "" },
       { admission: loopbackAdmission }));

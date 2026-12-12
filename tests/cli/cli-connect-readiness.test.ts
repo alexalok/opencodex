@@ -180,7 +180,7 @@ function runStatusProbe(options: {
       runtimeEnv.FIXTURE_RUNTIME_DIRS = JSON.stringify({ selected: selectedDir, lower: lowerDir, rejected: rejectedDir });
       runtimeEnv.FIXTURE_FULL_DIAGNOSTICS = options.fullDiagnostics ? "1" : "0";
       if (options.persisted) writeFileSync(join(opencodexHome, "codex-runtime.json"), JSON.stringify({
-        version: 1, command: selected, source: "configured", selectedVersion: "0.145.0",
+        version: 1, command: selected, source: "configured", origin: "pinned", selectedVersion: "0.145.0",
         updatedAt: "2026-08-28T00:00:00.000Z",
       }));
     }

@@ -24,6 +24,10 @@ import {
 } from "../../src/lib/translator-budget";
 import { decodeReasoningEnvelope, encodeReasoningEnvelope } from "../../src/responses/reasoning-envelope";
 
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
+
+useFixtureInferenceDns(["chatgpt.com"]);
+
 const streamBudgets = new WeakMap<ReadableStream<Uint8Array>, TranslatorBudget>();
 
 function responsesSseToAnthropicSse(
@@ -1864,7 +1868,7 @@ describe("Messages ingress context errors", () => {
         redirectCanonicalCodexTo(upstream.url.toString());
         globalThis.fetch = ((input, init) => {
           const url = input instanceof Request ? input.url : String(input);
-          if (url === "https://chatgpt.com/backend-api/codex/responses") {
+          if (capturedInferenceUrl(input, init).href === "https://chatgpt.com/backend-api/codex/responses") {
             canonicalSends++;
             return originalFetch(new URL("/v1/responses", upstream.url), init);
           }

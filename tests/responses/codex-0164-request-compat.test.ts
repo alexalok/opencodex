@@ -10,6 +10,7 @@
  * OpenAI-operated destinations receive it verbatim and in order; other Responses gateways and
  * translated routes drop it without failing the request or turning it into a message.
  */
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,6 +28,8 @@ import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
 import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["api.openai.com", "chatgpt.com"]);
 
 const originalFetch = globalThis.fetch;
 const CANONICAL = "https://chatgpt.com/backend-api/codex";
@@ -78,7 +81,7 @@ const CHAT_SSE = [
 function captureWire(): Wire[] {
   const seen: Wire[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input instanceof Request ? input.url : input);
+    const url = capturedInferenceUrl(input, init).href;
     seen.push({ url, headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) });
     return new Response(url.includes("/chat/completions") ? CHAT_SSE : RESPONSES_SSE, {
       status: 200, headers: { "content-type": "text/event-stream" },

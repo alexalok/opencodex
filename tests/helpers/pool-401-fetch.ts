@@ -1,3 +1,4 @@
+import { capturedInferenceUrl } from "./fixture-inference-dns";
 import { spyOn } from "bun:test";
 import * as proxyEnvModule from "../../src/lib/proxy-env";
 import { recoverySse } from "./agent-task-recovery";
@@ -30,7 +31,7 @@ export function installHarness(options: {
   const backupBodies: string[] = [];
   let canonicalAliasSends = 0;
   const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
+    const url = capturedInferenceUrl(input, init);
     const body = typeof init?.body === "string" ? init.body : "";
     const authorization = new Headers(init?.headers).get("authorization") ?? "";
     if (url.hostname === "auth.openai.com") {

@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +14,8 @@ import {
 import type { AdapterEvent, OcxConfig, OcxUsage } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["relay.example.com"]);
 
 // A hosted Chat terminal re-ask is one more physical send. It must be charged at guarded dispatch
 // like the initial send, refused before dispatch by an exhausted send budget or spend ceiling,
@@ -67,7 +70,7 @@ async function hostedReask(row: Case) {
       configureSharedSpendLedger(spendPolicyFromConfig({ pool: { maxTokens: row.poolCeiling } }, undefined, ["relay"]));
     }
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url === SEARCH) return new Response("search backend unavailable", { status: 500 });
       if (url !== RELAY) throw new Error("unexpected network target");
       physical++;

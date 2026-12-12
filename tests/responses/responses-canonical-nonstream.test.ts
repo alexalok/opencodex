@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createResponsesPassthroughAdapter } from "../../src/adapters/openai-responses";
@@ -21,6 +22,8 @@ import { withTestTranslatorBudget } from "../helpers/translator-budget";
 import { repoPath } from "../helpers/repo-root";
 import * as pacing from "../../src/providers/request-pacing";
 import * as adapterResolve from "../../src/server/adapter-resolve";
+
+useFixtureInferenceDns(["backup.example.test", "example.test", "forward.example.test", "provider.example.test"]);
 
 const provider: OcxProviderConfig = {
   adapter: "openai-responses",

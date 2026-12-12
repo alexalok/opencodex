@@ -102,7 +102,6 @@ import {
   isAllowedRequestOrigin,
   isAllowedManagementOrigin,
   isApiAuthRequired,
-  isLoopbackHostname,
   markDashboardProxyPeer,
   markTrustedHubManagementRequest,
   jsonResponse,
@@ -227,7 +226,7 @@ import { withGrokSessionIdentity } from "../../grok/session-identity";
 import { withCallerSessionIdentity } from "../caller-session-identity";
 import { agentAssertionUnsupportedResponse, hasAgentAssertionAuthorization } from "../../lib/authorization-scheme";
 import { runTurnStateCallerScope } from "../turn-state-handles";
-import { classifyRequestPeer, runWithRequestPeer } from "../../lib/request-peer-scope";
+import { classifyRequestPeer, currentRequestIsLocal, runWithRequestPeer } from "../../lib/request-peer-scope";
 
 export {
   claudeInterceptRouteAllowed,
@@ -409,6 +408,11 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         const proof = challenge ? createLocalAttestationProof(localAttestationSecret, challenge, process.pid, fencedPort) : null;
         if (proof) headers.set(LOCAL_ATTESTATION_PROOF_HEADER, proof);
         return new Response(response.body, { status: 503, headers });
+      }
+
+      if (url.pathname === "/v1/hub-quota") {
+        const { handleHubQuota } = await import("../hub-quota");
+        return withCors(await handleHubQuota(req, config, undefined, policy), req, policy);
       }
 
       if (req.method === "OPTIONS") {
@@ -718,7 +722,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
           return withManagementCors(response, req, config);
         }
         if (url.pathname === GUI_PAIR_PATH || url.pathname === DESKTOP_GUI_PAIR_PATH) {
-          if (url.pathname === DESKTOP_GUI_PAIR_PATH && (!trustedLoopbackForIngress(ingress, config.hostname ?? "127.0.0.1")
+          if (url.pathname === DESKTOP_GUI_PAIR_PATH && (!trustedLoopbackForIngress(ingress, config.hostname ?? "127.0.0.1", currentRequestIsLocal())
             || !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(requestServer.requestIP(req)?.address ?? "")
             || localManagementAuth.port !== config.port)) return Response.json({ error: "desktop_authorization_required" }, { status: 403 });
           if (req.method !== "POST" || principal !== "gui-pair-capability" || !managementAuth.available) {
@@ -741,7 +745,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
           }
         }
         const mgmtResponse = await handleManagementAPI(req, url, config, requestManagementApiDeps, principal, managementSessionControl, {
-          trustedLoopback: trustedLoopbackForIngress(ingress, config.hostname ?? "127.0.0.1")
+          trustedLoopback: trustedLoopbackForIngress(ingress, config.hostname ?? "127.0.0.1", currentRequestIsLocal())
             && (!url.pathname.startsWith("/api/codex/desktop-compatibility/")
               || ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(requestServer.requestIP(req)?.address ?? "")),
           guiSessionIssuance: managementSessionIssuance(req, managementAuth),
@@ -777,7 +781,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
           return withCors(formatErrorResponse(403, "origin_rejected", "cross-origin data-plane request blocked"), req, policy);
         }
         const { serializePersistedCatalog, persistedCodexVersion, MAX_REMOTE_CATALOG_BYTES } = await import("../catalog-download");
-        const serialized = await serializePersistedCatalog();
+        const serialized = await serializePersistedCatalog(config);
         if (serialized.body === null) {
           // Built directly rather than through formatErrorResponse: that helper derives
           // `code` from the status and message via classifyError, and these two need stable,

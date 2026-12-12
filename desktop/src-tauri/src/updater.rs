@@ -437,7 +437,16 @@ fn configured_updater_target() -> Option<&'static str> {
     None
 }
 
+/// Only registry builds can consume the upstream desktop update feed.
+pub fn registry_updates_enabled() -> bool {
+    serde_json::from_str::<serde_json::Value>(include_str!("../../../package.json"))
+        .is_ok_and(|manifest| manifest.is_object() && manifest.get("opencodexFork").is_none())
+}
+
 pub async fn check(app: &AppHandle) -> Result<Option<Update>, String> {
+    if !registry_updates_enabled() {
+        return Ok(None);
+    }
     let mut builder = app.updater_builder();
     if let Some(target) = configured_updater_target() {
         builder = builder.target(target);
@@ -451,6 +460,11 @@ pub async fn check(app: &AppHandle) -> Result<Option<Update>, String> {
 }
 
 pub async fn install(app: &AppHandle, update: Update) -> Result<(), InstallFailure> {
+    if !registry_updates_enabled() {
+        return Err(InstallFailure::new(
+            "Install a verified fork release manually",
+        ));
+    }
     // Download and verify first, and separately from installing. The pinned updater checks the
     // release signature inside `download`, so these bytes are the ones the key signed; nothing has
     // been replaced yet, and a failure here costs only the download.
@@ -511,6 +525,9 @@ pub fn update_label(version: &str) -> String {
 }
 
 pub fn start_background_checks(app: AppHandle) {
+    if !registry_updates_enabled() {
+        return;
+    }
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(30)).await;
         loop {
@@ -581,6 +598,11 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{mpsc, Arc};
     use tauri_utils::config::BundleType;
+
+    #[test]
+    fn fork_distribution_disables_registry_updates() {
+        assert!(!super::registry_updates_enabled());
+    }
 
     #[test]
     fn install_failures_publish_only_the_stage_and_download_advice() {

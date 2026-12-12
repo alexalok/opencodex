@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,6 +19,8 @@ import { isModelVisionSidecarConsumer } from "../../src/vision/eligibility";
 import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
 import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["relay.example.test", "api.aimlapi.com"]);
 
 const originalFetch = globalThis.fetch;
 const baseUrl = "https://api.aimlapi.com/v1";
@@ -141,7 +144,7 @@ describe("AI/ML API attribution headers", () => {
     clearModelCache();
     upstream = [];
     globalThis.fetch = (async (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
+      const url = capturedInferenceUrl(input, init);
       if (url.hostname === "127.0.0.1") return originalFetch(input, init);
       if (url.origin !== "https://api.aimlapi.com" && url.origin !== "https://relay.example.test") {
         throw new Error(`Unexpected network destination in AI/ML API fixture: ${url.origin}`);

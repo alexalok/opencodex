@@ -39,6 +39,7 @@ export const RESPONSES_CORE_MODULES = [
   "core-combo-failure.ts",
   "core-auth.ts",
   "core-normalize.ts",
+  "auto-review-effort.ts",
   "core-combo.ts",
   // Reached from core-combo.ts: the per-target send-budget scope moved out of it (#9163).
   "combo-send-budget-scope.ts",

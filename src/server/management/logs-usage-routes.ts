@@ -302,7 +302,7 @@ export async function handleLogsUsageRoutes(ctx: ManagementContext): Promise<Res
       });
     }
     const range = parseRange(url.searchParams.get("range"));
-    const surface = parseUsageSurface(url.searchParams.get("surface"));
+    const surface = deps.legacyLinkUsageSurface ?? parseUsageSurface(url.searchParams.get("surface"));
     let window: UsageTimeWindow | undefined;
     try {
       window = parseUsageTimeWindow(url.searchParams.get("since"), url.searchParams.get("until"));

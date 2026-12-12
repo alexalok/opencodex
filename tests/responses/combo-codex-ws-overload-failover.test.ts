@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -25,6 +26,8 @@ import { removeTreeWithRetry } from "../helpers/remove-tree";
  * treat that frame as output and commit the native child, so the overload reached the client in a
  * 200 stream and the second target was never dispatched.
  */
+
+useFixtureInferenceDns(["chatgpt.com", "combo-fixture.invalid"]);
 
 const WORK = "work";
 const FALLBACK_URL = "https://combo-fixture.invalid/v1/responses";
@@ -131,8 +134,8 @@ beforeEach(() => {
   fallbackSends = 0;
   globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
   // The native target must ride the WebSocket; only the keyed second target may use HTTP.
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = input instanceof Request ? input.url : String(input);
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = capturedInferenceUrl(input, init).href;
     if (url !== FALLBACK_URL) throw new Error(`unexpected HTTP send to ${url}`);
     fallbackSends += 1;
     const completed = { type: "response.completed",

@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { clearAccountNeedsReauth, markAccountNeedsReauth } from "../../src/codex/account-runtime-state";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
@@ -46,6 +47,8 @@ import {
 } from "../helpers/agent-task-recovery";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
+
+useFixtureInferenceDns(["api.x.ai", "chatgpt.com"]);
 
 /**
  * Request preview predicts final authentication, so both decisions must fence the physical native
@@ -319,7 +322,7 @@ describe("preview and final authentication agree on the native-main read fence",
     calibrateMainReadCounter();
     const upstreamAuth: Array<string | null> = [];
     globalThis.fetch = (async (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
+      const url = capturedInferenceUrl(input, init);
       if (url.pathname.endsWith("/responses")) {
         upstreamAuth.push(new Headers(init?.headers).get("authorization"));
       }
@@ -350,7 +353,7 @@ describe("preview and final authentication agree on the native-main read fence",
     calibrateMainReadCounter();
     const upstreamAuth: Array<string | null> = [];
     globalThis.fetch = (async (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
+      const url = capturedInferenceUrl(input, init);
       if (url.pathname.endsWith("/responses")) {
         upstreamAuth.push(new Headers(init?.headers).get("authorization"));
       }
@@ -446,7 +449,7 @@ describe("preview and final authentication agree on the native-main read fence",
           headers: { "content-type": "text/event-stream" },
         });
       }
-      const url = new URL(input instanceof Request ? input.url : String(input));
+      const url = capturedInferenceUrl(input, init);
       if (url.hostname === "backup.example") {
         backupBodies.push(body);
         return completedResponses("m2");
@@ -499,7 +502,7 @@ describe("preview and final authentication agree on the native-main read fence",
     const upstreamBodies: string[] = [];
     const upstreamAuth: Array<string | null> = [];
     globalThis.fetch = (async (input, init) => {
-      upstreamUrls.push(String(input));
+      upstreamUrls.push(capturedInferenceUrl(input, init).href);
       upstreamBodies.push(typeof init?.body === "string" ? init.body : "");
       upstreamAuth.push(new Headers(init?.headers).get("authorization"));
       return completedCanonicalSse();
@@ -710,7 +713,7 @@ test("recovery preview reads the recovered ownership key and lineage", async () 
       noteSubagentModelFailure("xai/grok-4.5", "429", config, null, NOW);
       return new Response(recoverySse("Recovered assignment"), { headers: { "content-type": "text/event-stream" } });
     }
-    const url = new URL(input instanceof Request ? input.url : String(input));
+    const url = capturedInferenceUrl(input, init);
     return url.hostname === "chatgpt.com" ? completedCanonicalSse() : completedResponses(FALLBACK_MODEL);
   }) as typeof fetch;
   try {

@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { handleOwnedResponses as handleResponses } from "../helpers/response-replay-owner";
 import type { OcxConfig } from "../../src/types";
 import { afterEach, describe, expect, test } from "bun:test";
@@ -11,6 +12,8 @@ import { createTranslatorBudget, TranslatorBudgetExceededError } from "../../src
 import { sseDataPayload } from "../../src/server/sse-payload-rewrite";
 import { currentTurnWireToolCatalogBody } from "../../src/server/responses-undeclared-tool-guard";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+
+useFixtureInferenceDns(["function-parity.invalid"]);
 
 let releaseSpendHome: (() => void) | undefined;
 
@@ -484,7 +487,7 @@ test("native Responses JSON/SSE and replay share the original function schema re
   let captured: { input?: Array<Record<string, unknown>> } | undefined;
   const sse = (type: string, payload: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...payload })}\n\n`;
   globalThis.fetch = (async (input, init) => {
-    const url = input instanceof Request ? input.url : String(input);
+    const url = capturedInferenceUrl(input, init).href;
     if (!url.startsWith("https://function-parity.invalid/")) throw new Error("unexpected parity fixture destination");
     const body = JSON.parse(String(init?.body));
     captured = body;

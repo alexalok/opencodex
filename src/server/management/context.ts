@@ -45,6 +45,8 @@ export interface ManagementRequestIngress {
 }
 
 export interface ManagementApiDeps {
+  /** Partition a legacy Remote Link usage read after applying its admitted-key filter. */
+  legacyLinkUsageSurface?: Exclude<import("../../usage/summary").UsageSurface, "all">;
   desktopStartupSettings?: import("../../codex/desktop-compatibility/startup-settings").DesktopStartupSettingsService;
   desktopCertificateService?: import("../../codex/desktop-compatibility/certificate-service").DesktopCertificateService;
   desktopCompatibilityRuntime?: import("../../codex/desktop-compatibility/runtime").DesktopCompatibilityRuntime;

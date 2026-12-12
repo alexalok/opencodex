@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 /**
  * Shadow calls that follow their conversation's provider (#9096).
  *
@@ -178,6 +179,7 @@ describe("shadow calls follow the conversation's provider (#9096)", () => {
 });
 
 describe("followConversation across provider lifecycle (#9096)", () => {
+  useFixtureInferenceDns();
   test("a helper call after encrypted-task recovery follows the cross-provider fallback", async () => {
     const releaseSpendHome = acquireOwnedSpendHome();
     resetAgentTaskRecoveryState();
@@ -195,7 +197,7 @@ describe("followConversation across provider lifecycle (#9096)", () => {
       noteSubagentModelFailure("xai/grok-4.5", "429", config);
       const sends: string[] = [];
       globalThis.fetch = (async (input, init) => {
-        const url = String(input);
+        const url = capturedInferenceUrl(input as RequestInfo | URL, init).href;
         if (url.includes("chatgpt.com")) {
           sends.push("recovery");
           return new Response(recoverySse("Dispatch this recovered task through the fallback."), {

@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync} from "node:fs";
 import { tmpdir } from "node:os";
@@ -45,6 +46,8 @@ let upstream: ReturnType<typeof Bun.serve> | null = null;
 // A test that hangs until Bun's per-test timeout never runs its own `finally`, so a server
 // started here would outlive the test still holding the process-wide spend-ledger lease — every
 // later file in the same process then fails to start its own server. Track them for the sweep.
+useFixtureInferenceDns(["example.test", "api.x.ai", "api.kimi.com", "generativelanguage.googleapis.com"]);
+
 const trackedServers = new Set<ReturnType<typeof startServer>>();
 // Same reason for fetch: several cases stub it and restore it only in their own `finally`.
 const REAL_FETCH = globalThis.fetch;
@@ -285,7 +288,7 @@ describe("server 429 key failover (end-to-end)", () => {
     const promptCacheKey = "codex-session-high-entropy-429-e2e";
     const seenHeaders: Headers[] = [];
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url === "https://api.x.ai/v1/chat/completions") {
         const headers = new Headers(init?.headers);
         seenHeaders.push(headers);
@@ -369,7 +372,7 @@ describe("server 429 key failover (end-to-end)", () => {
     const promptCacheKey = "kimi-session-high-entropy-429-e2e";
     const seen: { auth: string | null; body: { prompt_cache_key?: string } }[] = [];
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url === "https://api.kimi.com/coding/v1/chat/completions") {
         seen.push({
           auth: new Headers(init?.headers).get("authorization"),
@@ -842,7 +845,7 @@ describe("server 429 key failover (end-to-end)", () => {
     const originalFetch = globalThis.fetch;
     let upstreamAttempts = 0;
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url === "https://fault-injected.example/v1/chat/completions") {
         upstreamAttempts += 1;
         if (upstreamAttempts === 1) {
@@ -942,7 +945,7 @@ describe("server 429 key failover (end-to-end)", () => {
     const originalFetch = globalThis.fetch;
     const seenKeys: string[] = [];
     globalThis.fetch = (async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = capturedInferenceUrl(input, init).href;
       if (url.includes("generativelanguage.googleapis.com")) {
         const headers = new Headers(init?.headers);
         const key = headers.get("x-goog-api-key") ?? "";

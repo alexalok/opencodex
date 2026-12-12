@@ -15,7 +15,7 @@ const baseProcessAllowlist: readonly (readonly [string, string, number])[] = [
   ["bin/ocx.mjs:<module>:process.exit(result.exitCode)","read-only: return independently admitted orchestrated result status",1],
   ["bin/ocx.mjs:<module>:process.exit(syncLease.exit)","pre-mutation: return sync admission refusal",1],
   ["bin/ocx.mjs:<module>:process.once(\"exit\", releaseSyncLease)","pre-mutation: release the sync admission lease on exit",1],
-  ["bin/ocx.mjs:<module>:process.exit(10)","pre-mutation: refuse apply when the runtime is unavailable",1],
+  ["bin/ocx.mjs:<module>:process.exit(10)","pre-mutation: refuse fork self-update or apply without a runtime",2],
   ["bin/ocx.mjs:<module>:child.kill()","pre-mutation: terminate own sync child after delegate publication failure",1],
   ["src/update/posix-install-supervisor.mjs:supervise:process.kill(-pid, \"SIGKILL\")","supervisor child: terminates only the installer group this supervisor spawned",2],
   ["bin/ocx.mjs:runPackageManagerSelfUpdate:process.exit(10)","pre-mutation session start refusal or mutation entry refusal; scanner checks the latter exact branch",2],

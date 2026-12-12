@@ -1,3 +1,4 @@
+import { capturedInferenceUrl, useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,6 +10,8 @@ import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
 import { compactionRequest, completedPayload, drainCompactionResponseState,
   installCompactionRoutingAclFixture, jsonResponse, keyProviderConfig,
   removeCompactionFixture, sseResponse } from "../helpers/compaction-routing-fixtures";
+
+useFixtureInferenceDns(["chatgpt.com"]);
 
 /** A path as it appears inside JSON text (Windows backslashes are escaped there). */
 const jsonText = (value: string) => JSON.stringify(value).slice(1, -1);
@@ -63,11 +66,11 @@ describe("retained reasoning public wire contracts", () => {
       const req = new Request(url, init);
       // Ignore quota/metadata probes: only actual dispatches establish failover order.
       if (!req.url.endsWith("/responses")) return new Response("probe", { status: 403 });
-      calls.push(req.url);
+      calls.push(capturedInferenceUrl(req).href);
       const sent = await req.text();
       expect(sent).not.toContain("withheld reasoning");
       expect(sent).not.toContain("opaque-provider-secret");
-      if (req.url.startsWith("https://gateway.example/")) {
+      if (capturedInferenceUrl(req).href.startsWith("https://gateway.example/")) {
         return Response.json({ error: { message: "rate limit" } }, { status: 429 });
       }
       expect(JSON.parse(sent).stream).toBe(true);
@@ -114,7 +117,7 @@ describe("retained reasoning public wire contracts", () => {
     const calls: string[] = [];
     globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
       const req = new Request(url, init);
-      calls.push(req.url);
+      calls.push(capturedInferenceUrl(req).href);
       if (req.url.endsWith("/responses/compact")) return new Response("Not Found", { status: 404 });
       // A canonical 404 fallback still speaks native v2 and must see the original reasoning.
       expect(await req.text()).toContain("original reasoning");

@@ -505,3 +505,11 @@ describe("#3462 Mihomo IPv6 fake-IP answers (fdfe:dcba:9876::/48) under the dedi
     expect(error).toContain("private-network address (fdfe:dcba:9876::7e)");
   });
 });
+
+test("offline resend recognizes transient DNS errors and refuses private answers", async () => {
+  const { isDnsResolutionFailure } = await import("../../src/lib/offline-resend");
+  lookupMock.mockRejectedValueOnce(Object.assign(new Error("temporary"), { code: "EAI_AGAIN" }));
+  expect(await resolvePublicAddresses("https://gateway.example").catch(isDnsResolutionFailure)).toBe(true);
+  lookupMock.mockResolvedValueOnce([{ address: "127.0.0.1", family: 4 }]);
+  expect(await resolvePublicAddresses("https://gateway.example").catch(isDnsResolutionFailure)).toBe(false);
+});
