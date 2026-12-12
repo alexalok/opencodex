@@ -259,7 +259,7 @@ function pairingState(): Extract<ManagementAuthState, { available: true }> {
 function pairingRequest(origin = localOrigin, extra: Record<string, string> = {}): Request {
   return new Request(`${origin}/opencodex-session`, { method: "POST", headers: { Host: new URL(origin).host, Origin: origin, ...extra } });
 }
-const localAttempt = { ingress: "public" as const, peerAddress: "127.0.0.1", tailscaleUser: null, browserOrigin: localOrigin };
+const localAttempt = { ingress: "public" as const, peerAddress: "127.0.0.1", browserOrigin: localOrigin };
 
 // PURE_PAIRING_REGRESSIONS_BEGIN
 

@@ -1908,9 +1908,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
 
       if (url.pathname === "/opencodex-session") {
         if (req.method === "GET") {
-          const session = issueGuiSession(req, config, managementAuth, {
-            trustedTailscaleIngress: ingress === "hub-management",
-          });
+          const session = issueGuiSession(req, config, managementAuth);
           return session
             ? withManagementCors(serveSessionBootstrap(session), req, config)
             : withManagementCors(new Response(null, { status: 401, headers: { "Cache-Control": "no-store" } }), req, config);
@@ -1950,7 +1948,6 @@ export function createServeOptions(ctx: ServeOptionsContext) {
             ? consumeGuiPairingGrant(req, body, config, managementAuth, Date.now(), {
               ingress: ingress === "hub-management" ? "hub-management" : "public",
               peerAddress: requestServer.requestIP(req)?.address ?? null,
-              tailscaleUser: ingress === "hub-management" ? req.headers.get("Tailscale-User-Login") : null,
               browserOrigin: req.headers.get("Origin") ?? "",
             })
             : null;
@@ -1967,9 +1964,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         return withCors(formatErrorResponse(404, "not_found", messagesUnknownEndpointMessage(req)), req, policy);
       }
       const guiSessionCandidate = req.method === "GET" && (url.pathname === "/" || !url.pathname.includes("."))
-        ? issueGuiSession(req, config, managementAuth, {
-          trustedTailscaleIngress: ingress === "hub-management",
-        })
+        ? issueGuiSession(req, config, managementAuth)
         : null;
       const guiFile = serveGuiFile(
         url.pathname,

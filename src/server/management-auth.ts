@@ -331,8 +331,7 @@ export function createManagementSessionControl(state: ManagementAuthState): Mana
       return currentSession(req, config)?.issuance === "pairing";
     },
     canRevealDataKeys(req: Request, config: OcxConfig): boolean {
-      const issuance = currentSession(req, config)?.issuance;
-      return issuance === "pairing" || issuance === "tailscale-identity";
+      return currentSession(req, config)?.issuance === "pairing";
     },
     revokeCurrent(req: Request): boolean {
       if (!state.available) return false;

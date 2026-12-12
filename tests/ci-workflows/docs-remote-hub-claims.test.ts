@@ -43,16 +43,11 @@ describe("remote hub guide", () => {
 
     // The ordering IS the fix. Asserting only that the initializer appears somewhere would pass on
     // a guide that still sets the field first and mentions `{}` afterwards.
-    for (const parent of ["hub", "remoteGui"] as const) {
-      const initializer = source.indexOf(`ocx config set ${parent} '{}'`);
-      const nested = source.indexOf(`ocx config set ${parent}.`);
-      expect(initializer, `the guide no longer initializes an empty ${parent} object`).toBeGreaterThanOrEqual(0);
-      expect(nested, `the guide no longer sets any ${parent} field`).toBeGreaterThanOrEqual(0);
-      expect(
-        initializer,
-        `the guide sets a ${parent}.<field> before creating ${parent}, which fails on a fresh config`,
-      ).toBeLessThan(nested);
-    }
+    const initializer = source.indexOf(`ocx config set hub '{}'`);
+    const nested = source.indexOf(`ocx config set hub.`);
+    expect(initializer).toBeGreaterThanOrEqual(0);
+    expect(nested).toBeGreaterThan(initializer);
+    expect(source).toContain("ocx gui pair --origin");
 
     // Name the error, so a reader who hit it recognizes their own terminal output.
     expect(source).toContain("config parent path not found: hub");
@@ -117,7 +112,7 @@ describe("remote hub guide", () => {
         expect(validateConfigCandidate(config).ok, command[1]).toBe(true);
       }
       expect(config.hub.managementIngress).toEqual({ enabled: true, port: 10101 });
-      expect(config.remoteGui.allowedTailscaleUsers).toEqual(["operator@example.com"]);
+      expect(config.remoteGui).toEqual(seed.remoteGui);
       expect(config.providers).toEqual(seed.providers);
       // A whole-object initializer is explicitly limited to a fresh volume.
       const initializer = source.indexOf("docker compose run --rm hub bun run src/cli/index.ts config set hub '{");

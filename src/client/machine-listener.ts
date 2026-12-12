@@ -270,7 +270,7 @@ export function startMachineListener(
           // listener, so it receives this listener's own session; no Home credential exists.
           if (suffix === "/opencodex-session") {
             if (req.method !== "GET") return json404(req);
-            const session = issueGuiSession(req, config, managementAuth, { trustedTailscaleIngress: false });
+            const session = issueGuiSession(req, config, managementAuth);
             return session ? serveSessionBootstrap(session) : Response.json({ error: "session unavailable" }, { status: 503 });
           }
           const authError = requireManagementAuth(req, managementAuth, config);
@@ -374,7 +374,7 @@ export function startMachineListener(
       }
 
       const session = (url.pathname === "/" || url.pathname === "/opencodex-session")
-        ? issueGuiSession(req, config, managementAuth, { trustedTailscaleIngress: false })
+        ? issueGuiSession(req, config, managementAuth)
         : null;
       if (url.pathname === "/opencodex-session" && session) return serveSessionBootstrap(session);
       // State the role, exactly as the standalone/hub server does (src/server/index.ts).
