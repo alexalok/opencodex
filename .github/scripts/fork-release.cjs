@@ -63,6 +63,28 @@ function requiredJobs(kind,candidate,disableMacos = process.env.OCX_DISABLE_MACO
   const jobs = kind === 'ci' ? ciRoster : serviceJobs(candidate);
   return String(disableMacos).toLowerCase() === 'true' ? jobs.filter(name => !name.includes('macos')) : jobs;
 }
+// GitHub returns newest runs first. Verify each page before accepting its evidence.
+function* workflowRuns(read, workflowId, params) {
+  let total;
+  const seen = new Set();
+  for (let page = 1; page <= 10; page++) {
+    params.set('page', String(page));
+    const result = read(`repos/${FORK}/actions/workflows/${workflowId}/runs?${params}`);
+    if (page === 1) total = result.total_count;
+    must(total === result.total_count, 'fork evidence count changed');
+    const remaining = result.total_count - (page - 1) * 100;
+    must(Number.isSafeInteger(result.total_count) && remaining >= 0 &&
+      Array.isArray(result.workflow_runs) && result.workflow_runs.length === Math.min(100, remaining),
+      'incomplete fork evidence pagination');
+    for (const run of result.workflow_runs) {
+      must(Number.isSafeInteger(run?.id) && run.id > 0 && !seen.has(run.id), 'duplicate or malformed fork run');
+      seen.add(run.id);
+    }
+    yield* result.workflow_runs;
+    if (remaining <= 100) return;
+  }
+  throw Error('fork evidence exceeds GitHub search limit');
+}
 async function evidence(branch,candidate,kind,read = api,policies = require('./release-evidence-policy.json'),authority = currentAuthority(),disableMacos = process.env.OCX_DISABLE_MACOS_CI) {
   source(branch,candidate,read,authority);
   const filename = kind === 'service' ? 'service-lifecycle.yml' : 'ci.yml';
@@ -70,10 +92,8 @@ async function evidence(branch,candidate,kind,read = api,policies = require('./r
   must(wf.path === `.github/workflows/${filename}` && Number.isSafeInteger(wf.id),'workflow identity mismatch');
   const params = new URLSearchParams({event:'workflow_dispatch',branch:kind === 'ci' ? branch : 'dev',status:'success',per_page:'100'});
   if (kind === 'ci') params.set('head_sha',candidate);
-  const result = read(`repos/${FORK}/actions/workflows/${wf.id}/runs?${params}`);
-  must(Number.isSafeInteger(result.total_count) && result.total_count <= 100 && result.workflow_runs.length === result.total_count,'incomplete fork evidence pagination');
   const {validateJobs,assertPolicy} = require('./release-evidence.cjs');
-  for (const run of result.workflow_runs) {
+  for (const run of workflowRuns(read,wf.id,params)) {
     if (run.repository?.id !== ID || run.head_repository?.id !== ID || run.workflow_id !== wf.id || run.event !== 'workflow_dispatch' || run.status !== 'completed' || run.conclusion !== 'success') continue;
     if (kind === 'ci' && (run.head_sha !== candidate || run.head_branch !== branch || run.display_title !== `ocx-ci-v1 lane=all sha=${candidate}`)) continue;
     if (kind === 'service' && run.head_branch !== 'dev') continue;

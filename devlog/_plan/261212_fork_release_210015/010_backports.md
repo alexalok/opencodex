@@ -40,3 +40,4 @@ are already supplied by upstream.
 | Patch | Behavior | Merged dev source | Author |
 | --- | --- | --- | --- |
 | 2.100.28 | Bind publication to the approved tag and source, and use locked desktop tooling | #46, da9387e4885e196efd85915a25b3f57d0e15daab | Aleksei Chistiakov |
+| — | Enforce the caller's version pin and consistent pagination of qualifying runs for the same publication controls | #47, cf3e7693ede0500a1613444c71a63c8181995180 | Aleksei Chistiakov |
