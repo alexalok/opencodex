@@ -1,3 +1,4 @@
+import { useFixtureInferenceDns } from "../helpers/fixture-inference-dns";
 import { afterEach, describe, expect, test } from "bun:test";
 import { adapterDispatchBudgetView } from "../../src/server/responses/request-send-budget";
 import {
@@ -109,6 +110,8 @@ describe("receipt", () => {
 });
 
 describe("physical backstop", () => {
+  useFixtureInferenceDns(["backstop.example.test"]);
+
   test("a sealed turn's send never leaves, even from a site that asks no gate", async () => {
     let sends = 0;
     globalThis.fetch = (async () => { sends += 1; return new Response("{}"); }) as unknown as typeof fetch;
