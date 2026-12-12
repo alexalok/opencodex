@@ -86,3 +86,9 @@ Fork dev PR #57 merged at `62073aa976d18f7a5f5cb68bda8e4788661bc986` (reviewed h
 (`a48d07af9e`, `4ef8035fe3`). Projected rows resolve global, Codex root,
 and provider reviewers before picker omission. Link catalog revisions track the
 effective reviewer settings. The combined dev patch applied unchanged.
+
+2.100.37 carries the linked usage partition fix from the same dev PR by Aleksei
+Chistiakov (`fd3943e8d2`, original `739698d010`). Linked historical views
+select the requested client surface within the admitting key’s usage. The
+backport passes scoped dependencies through the v2.100.15 dispatcher signature
+and places the same contract in its shorter usage-attribution guide.
