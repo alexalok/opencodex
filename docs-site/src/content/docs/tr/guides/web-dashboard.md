@@ -210,10 +210,7 @@ Pano yönetim düzlemi doğrudan client→hub model trafiğinden ayrıdır. **Ba
 
 ### Kaydedilmiş bir API anahtarını görüntüleme
 
-Kaydedilmiş bir anahtarın tam değerini göstermek için açık eşleştirme veya güvenilir Tailscale
-kimlik doğrulamasıyla oluşturulmuş bir pano oturumu gerekir. Otomatik yerel oturum maskelenmiş
-listeyi okuyabilir, ancak kaydedilmiş değerleri gösteremez. Yönetici belirteci de yalnızca oturumlara
-izin verilen bu işlemi çağıramaz. Mevcut Remote Hub eşleştirme akışını veya varsa güvenilir Tailscale girişini kullanın.
+Kayıtlı bir anahtarın tam değerini görmek için bu tarayıcıda operatörün eşleştirdiği geçerli bir oturum gerekir. Otomatik yerel oturum maskelenmiş anahtar listesini gösterebilir. Hatırlanan oturumlar ve yönetici belirteci olağan yönetim işlemlerinde kullanılmaya devam eder. Hub üzerinde panonun kullandığı HTTPS origin değerini tam olarak belirterek `ocx gui pair --origin <dashboard-origin>` komutunu çalıştırın. Tek kullanımlık kodu aynı tarayıcıya girin.
 
 Yerel eşleştirme formu yalnızca HTTP üzerinden doğrudan `127.0.0.1` veya `[::1]` IP adresinde açılmış,
 aynı origin'e sahip bağımsız panoda sunulur. Origin, sunucunun yapılandırılmış geri döngü IP bağlama

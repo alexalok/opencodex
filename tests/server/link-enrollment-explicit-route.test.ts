@@ -148,7 +148,7 @@ function authenticatedHarness() {
   expect(loopback.issuance).toBe("loopback");
   const grant = createGuiPairingGrant(origin, h.config, authState);
   const paired = consumeGuiPairingGrant(new Request(bootstrap, { method: "POST" }), { grant: grant.grant }, h.config, authState, Date.now(),
-    { ingress: "public", peerAddress: "127.0.0.1", tailscaleUser: null, browserOrigin: origin });
+    { ingress: "public", peerAddress: "127.0.0.1", browserOrigin: origin });
   if (!paired || !("token" in paired)) throw new Error("fixture pairing was refused");
   expect(paired.issuance).toBe("pairing");
   async function post(as: "loopback" | "paired" | "admin", route: string, body: unknown, trustedLoopback = true) {

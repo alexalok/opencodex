@@ -206,11 +206,7 @@ Le plan de gestion du tableau de bord est séparé du trafic modèle direct clie
 
 ### Afficher une clé API enregistrée
 
-L'affichage de la valeur complète d'une clé enregistrée exige une session du tableau de bord
-créée par un appairage explicite ou une identité Tailscale de confiance. Une session locale
-créée automatiquement peut lire la liste masquée, mais ne peut pas révéler les valeurs enregistrées.
-Le jeton administrateur ne peut pas non plus appeler cette opération réservée aux sessions.
-Utilisez le processus d'appairage Remote Hub existant ou une connexion Tailscale de confiance, si disponible.
+Pour afficher la valeur complète d’une clé enregistrée, ce navigateur doit disposer d’une session active appairée par l’opérateur. Une session locale automatique affiche la liste des clés masquées. Les sessions mémorisées et le jeton administrateur permettent toujours les opérations de gestion ordinaires. Sur le hub, exécutez `ocx gui pair --origin <dashboard-origin>` avec l’origine HTTPS exacte du tableau de bord. Saisissez le code à usage unique dans ce navigateur.
 
 Le formulaire d'appairage local est proposé uniquement sur un tableau de bord autonome de même origine,
 ouvert en HTTP à l'adresse IP littérale `127.0.0.1` ou `[::1]`. L'origine doit correspondre à l'adresse

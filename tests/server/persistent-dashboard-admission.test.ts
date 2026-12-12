@@ -400,7 +400,7 @@ test("ordinary loopback sessions reach the sidebar and a Desktop grant reaches d
   expect(calls).toEqual([]);
   const grant = createGuiPairingGrant(origin, config, state);
   const paired = consumeGuiPairingGrant(request("/opencodex-session", { origin, method: "POST", token: null }), { grant: grant.grant },
-    config, state, Date.now(), { ingress: "public", peerAddress: "127.0.0.1", tailscaleUser: null, browserOrigin: origin });
+    config, state, Date.now(), { ingress: "public", peerAddress: "127.0.0.1", browserOrigin: origin });
   expect(paired && "token" in paired).toBe(true);
   const device = { origin, cookie: "", body: { session: paired } } as Device;
   expect((await dispatch(deviceRequest(device, guarded[4][0], { body: guarded[4][1] }), deps, true)).status).toBe(403);

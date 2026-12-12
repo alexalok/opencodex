@@ -1,3 +1,4 @@
+import { mintSession } from "../../src/server/gui-session";
 import { isApiAuthRequired } from "../../src/server/auth-cors";
 import { remoteChildHttpArgv, REMOTE_CURL_PREFLIGHT } from "../../src/link/remote-probe";
 import { createHmac } from "node:crypto";
@@ -746,12 +747,9 @@ describe("link management routes", () => {
       ...cfg, hostname: "0.0.0.0", runtimeRole: "hub", hub: { managementPublicOrigin: "https://hub.example.test" },
       remoteGui: { allowedTailscaleUsers: ["alice@example.test"] }, corsAllowOrigins: ["https://dashboard.example.test"],
     } as OcxConfig;
-    const tailscale = issueGuiSession(new Request("https://hub.example.test/", {
-      headers: { host: "hub.example.test", origin: "https://dashboard.example.test", "Tailscale-User-Login": "alice@example.test" },
-    }), tailscaleConfig, state, { trustedTailscaleIngress: true });
-    expect(tailscale?.issuance).toBe("tailscale-identity");
+    const tailscale = mintSession("https://hub.example.test", "https://dashboard.example.test", "tailscale-identity", state, Date.now());
     const refused = await sessionCall("https://hub.example.test/api/link/candidates", {
-      host: "hub.example.test", authorization: `Bearer ${tailscale!.token}`, "x-opencodex-gui-origin": tailscale!.browserOrigin,
+      host: "hub.example.test", authorization: `Bearer ${tailscale.token}`, "x-opencodex-gui-origin": tailscale.browserOrigin,
     }, state, tailscaleConfig, deps, true);
     expect(refused?.status).toBe(403);
     expect(await refused!.json()).toMatchObject({ error: { code: "tailscale_session_refused" } });

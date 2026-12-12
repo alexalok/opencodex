@@ -36,7 +36,7 @@ function admittedSocket(mode: "normal" | "delayed" | "throw" = "normal") {
   let state = 1;
   let buffered = 0;
   const ws = {
-    data: { admissionLease: lease! } as WsData,
+    data: { admission: { kind: "loopback", source: "loopback" }, admissionLease: lease! } as WsData,
     get readyState() { return state; },
     getBufferedAmount: () => buffered,
     send(text: string) { sent.push(JSON.parse(text)); return 1; },

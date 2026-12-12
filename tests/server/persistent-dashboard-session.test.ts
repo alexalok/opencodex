@@ -64,7 +64,7 @@ test("expiry is absolute and rotating the admin token invalidates persistent dev
   const cookie = response!.headers.get("set-cookie")!.split(";")[0]!;
   const proof = (await response!.json()).device.proof;
   const req = request("/", cookie, { "X-OpenCodex-Device-Proof": proof }, "GET");
-  expect(issueGuiSession(req, config, initializeManagementAuthState(config), { trustedTailscaleIngress: false, now: Date.now() + 31 * 86400_000 })).toBeNull();
+  expect(issueGuiSession(req, config, initializeManagementAuthState(config), { now: Date.now() + 31 * 86400_000 })).toBeNull();
   process.env.OPENCODEX_ADMIN_AUTH_TOKEN = "ocx_admin_rotated";
   expect(issueGuiSession(req, config, initializeManagementAuthState(config))).toBeNull();
 });

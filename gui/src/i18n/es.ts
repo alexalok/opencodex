@@ -3521,7 +3521,7 @@ export const es = {
   "api.key.revealHint": "Haga clic para mostrar la clave completa",
   "api.key.hideHint": "Haga clic para ocultar la clave completa",
   "api.key.revealFailed": "No se pudo cargar la clave completa.",
-  "api.key.revealDenied": "Mostrar una clave almacenada requiere una sesión autorizada por el operador. Empareja este navegador para continuar o inicia sesión a través de una identidad Tailscale de confianza.",
+  "api.key.revealDenied": "Para ver una clave guardada, empareja este navegador con el código de un solo uso del operador.",
   "api.key.mutationHidden": "Se creó la clave o se inició su rotación, pero el valor de una sola vez se ocultó porque cambió la sesión o la vista.",
   "api.key.copyFailedShort": "No podía copiar. Selecciona la clave y cópiela manualmente.",
   "api.key.deleteRowAria": "Eliminar {name}",

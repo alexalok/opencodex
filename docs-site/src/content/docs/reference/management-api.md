@@ -46,9 +46,7 @@ Each session lasts five minutes and is bound to the exact dashboard origin. Safe
 match that origin. Unsafe methods also require the browser `Origin` and the session's CSRF token.
 
 When data-plane authentication is required, which includes remote binds, the loopback bootstrap
-does not mint a session. A remote dashboard gets a 12-hour session only through a trusted Tailscale
-identity (`remoteGui.allowedTailscaleUsers` on the Tailscale management ingress) or a one-use
-pairing grant; each authorized request extends it. Otherwise a remote operator authenticates with
+does not mint a session. A remote dashboard gets a 12-hour session through a one-use pairing grant. Each authorized request extends it. Otherwise a remote operator authenticates with
 the raw admin token, and the dashboard asks for it again after a reload because the session lives
 only in page memory. See [Remote hub](/guides/remote-hub/).
 
@@ -252,7 +250,7 @@ completes.
 
 Each GET combo includes a `revision` string. Send it as the optional top-level `ifRevision` in PUT to protect an edit or rename; a changed or deleted source, or a rename destination that already exists, returns HTTP 409 with code `combo_revision_conflict` without writing. Successful PUT responses include the new `revision` in `combo`. Omitting `ifRevision` keeps unconditional saves. Send `ifAbsent: true` instead to create a combo only when no combo with that `id` exists; an existing one returns the same 409 without writing. `ifAbsent` cannot be combined with `ifRevision` or `renameFrom`.
 
-All three suggestion operations (`GET /api/combo-suggestions`, `PUT /api/combo-suggestions`, and `POST /api/combo-suggestions/save`) require a dashboard session issued through local bootstrap, verified Tailscale identity, or pairing. Admin credentials and remembered sessions receive a 403.
+All three suggestion operations (`GET /api/combo-suggestions`, `PUT /api/combo-suggestions`, and `POST /api/combo-suggestions/save`) require a dashboard session issued through local bootstrap or operator pairing. Admin credentials and remembered sessions receive a 403.
 
 See [Combos](/guides/combos/) for target strategies, cooldowns, aliases, and routing failures.
 

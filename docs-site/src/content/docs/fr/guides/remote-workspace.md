@@ -66,6 +66,8 @@ ne configurez pas simultanément l'ancien bac à sable et un profil d'autorisati
 
 ## Associer un Executor
 
+Sur le hub, exécutez `ocx gui pair --origin <dashboard-origin>` avec l’origine HTTPS exacte du tableau de bord. Saisissez le code à usage unique dans ce navigateur.
+
 1. Ouvrez **Remote Workspace** dans le tableau de bord du Hub.
 2. Sélectionnez **Create pairing code**.
 3. Sur l'ordinateur 2, placez-vous dans le répertoire du projet à exposer.
