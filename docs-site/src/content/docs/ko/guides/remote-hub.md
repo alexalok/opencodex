@@ -18,7 +18,7 @@ Remote Hub를 쓰면 프로바이더 인증 정보와 사용량 기록은 허브
 - 프로바이더/OAuth 인증 정보는 허브 밖으로 복사하지 마세요.
 - 데이터 키는 `service-api-token` 또는 `OCX_API_TOKEN_FILE`로 전달하며 관리 권한이 없습니다.
 - 관리자 토큰은 일반 관리 작업만 할 수 있습니다. 브라우저 동의 세션을 만들거나 저장소 Star 같은 동의 작업을 승인할 수는 없습니다. 그런 작업에는 서버가 발급한 `gui-session`, 일치하는 Origin, CSRF 토큰이 필요합니다.
-- `Tailscale-User-Login`은 별도 관리 리스너에서만 신뢰합니다. 공개 리스너의 같은 헤더는 무시합니다. `remoteGui.allowedTailscaleUsers`에는 허용할 로그인 ID를 정확히 적으세요.
+- 허브에서 대시보드의 정확한 HTTPS 오리진을 지정해 `ocx gui pair --origin <dashboard-origin>` 명령을 실행한 뒤, 해당 브라우저에 일회용 코드를 입력하세요. 저장된 키의 전체 값을 보려면 운영자가 이 브라우저를 페어링한 유효한 세션이 필요합니다.
 
 ## 역할과 데이터 흐름
 
@@ -71,15 +71,12 @@ ocx config set runtimeRole hub
 ocx config set hostname 100.64.0.10
 ocx config set corsAllowOrigins '["http://localhost:10100"]'
 
-# 새로 만든 standalone 설정에는 `hub`나 `remoteGui` 객체가 없고, `ocx config set`은 없는 부모를
-# 만들어 주지 않습니다. 중첩 경로를 먼저 쓰면 `config parent path not found: hub`로 실패합니다.
-# `runtimeRole`을 설정해도 객체는 생기지 않습니다. 빈 객체를 먼저 만들고 필드를 설정하세요.
+# 새 설정에는 hub가 없습니다. 먼저 ocx config get hub로 확인하세요. 객체가 없을 때만 초기화하고, 이미 있으면 필드별로 변경하세요.
+# 부모 객체가 없을 때의 오류: config parent path not found: hub
 ocx config set hub '{}'
-ocx config set remoteGui '{}'
 ocx config set hub.managementPublicOrigin '"https://hub-name.tailnet-name.ts.net"'
 ocx config set hub.dataPublicOrigin '"https://hub-name.tailnet-name.ts.net:8443"'
 ocx config set hub.managementIngress '{"enabled":true,"port":10101}'
-ocx config set remoteGui.allowedTailscaleUsers '["operator@example.com"]'
 
 # 포트 하나. 원격 컴퓨터는 100.64.0.10:10100을 자기 키로 호출하고, 허브의 로컬 프로세스는
 # 같은 포트의 127.0.0.1:10100을 자격 증명 없이 호출합니다.
@@ -95,12 +92,11 @@ ocx status                # "Hub:" 블록이 위의 모든 값을 요약합니�
 
 ```bash
 ocx config set hub '{"managementPublicOrigin":"https://hub-name.tailnet-name.ts.net","dataPublicOrigin":"https://hub-name.tailnet-name.ts.net:8443","managementIngress":{"enabled":true,"port":10101}}'
-ocx config set remoteGui '{"allowedTailscaleUsers":["operator@example.com"]}'
 ```
 
 이 형태는 객체가 아직 없을 때만 쓰세요. 객체 전체를 설정하면 병합이 아니라 **교체**되므로, 이미 `hub.managementIngress`가 있던 설정에 위 줄을 실행하면 인그레스가 조용히 사라집니다. 기존 설정을 수정할 때는 부모가 이미 있으므로 필드를 하나씩 설정하면 되고, 그 경우 다른 값은 건드리지 않습니다.
 
-값이 받아들여지는지를 결정하는 두 가지. 값은 먼저 JSON으로 파싱되고 실패하면 원시 문자열로 처리하므로 URL은 `'"https://…"'`처럼 적습니다. 객체, 배열, 불리언, 숫자는 올바른 JSON이어야 합니다. 그리고 `hub`와 `remoteGui`는 strict 스키마라서 오타 난 키는 쓰는 시점에 `schema_invalid: hub.<field>`로 거부됩니다. 효과 없는 설정으로 남지 않습니다. `managementPublicOrigin`과 `dataPublicOrigin`은 경로·쿼리·프래그먼트가 없는 순수 Origin이어야 합니다.
+값이 받아들여지는지를 결정하는 두 가지. 값은 먼저 JSON으로 파싱되고 실패하면 원시 문자열로 처리하므로 URL은 `'"https://…"'`처럼 적습니다. 객체, 배열, 불리언, 숫자는 올바른 JSON이어야 합니다. 그리고 `hub`는 strict 스키마라서 오타 난 키는 쓰는 시점에 `schema_invalid: hub.<field>`로 거부됩니다. 효과 없는 설정으로 남지 않습니다. `managementPublicOrigin`과 `dataPublicOrigin`은 경로·쿼리·프래그먼트가 없는 순수 Origin이어야 합니다.
 
 ### 데이터 플레인 토큰은 스스로 준비됩니다
 
@@ -174,7 +170,7 @@ tailscale serve --bg --https=443 http://127.0.0.1:10101
 tailscale serve status
 ```
 
-관리 포트는 `127.0.0.1:10101`에서만 보여야 합니다. `hub.managementPublicOrigin`은 Serve가 표시한 정확한 HTTPS Origin으로 설정하세요. 직접 TLS 프록시를 운영한다면 `tailscale cert hub-name.tailnet-name.ts.net`으로 ts.net 전체 FQDN 인증서만 발급하고 `127.0.0.1:10101`로만 프록시하세요. 임의의 `Tailscale-User-*` 헤더를 만들지 말고, 신뢰할 수 있는 Tailscale 신원이 없으면 일회용 pairing을 사용하세요.
+관리 포트는 `127.0.0.1:10101`에서만 보여야 합니다. `hub.managementPublicOrigin`은 Serve가 표시한 정확한 HTTPS Origin으로 설정하세요. 직접 TLS 프록시를 운영한다면 `tailscale cert hub-name.tailnet-name.ts.net`으로 ts.net 전체 FQDN 인증서만 발급하고 `127.0.0.1:10101`로만 프록시하세요. 허브에서 대시보드의 정확한 HTTPS 오리진을 지정해 `ocx gui pair --origin <dashboard-origin>` 명령을 실행한 뒤, 해당 브라우저에 일회용 코드를 입력하세요.
 
 <a id="giving-the-data-listener-tls"></a>
 

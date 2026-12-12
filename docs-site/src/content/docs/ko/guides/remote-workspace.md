@@ -44,6 +44,8 @@ Codex 원격 작업 공간은 현재 App Server 권한 프로필을 사용합니
 
 ## Executor 페어링
 
+허브에서 대시보드의 정확한 HTTPS 오리진을 지정해 `ocx gui pair --origin <dashboard-origin>` 명령을 실행한 뒤, 해당 브라우저에 일회용 코드를 입력하세요.
+
 1. Hub 대시보드에서 **Remote Workspace**를 엽니다.
 2. **Create pairing code**를 선택합니다.
 3. 컴퓨터 2에서 공개할 프로젝트 디렉터리로 이동합니다.

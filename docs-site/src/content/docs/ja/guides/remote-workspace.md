@@ -44,6 +44,8 @@ Codex Remote Workspace は現行の App Server 権限プロファイルを使い
 
 ## Executor をペアリングする
 
+ハブでダッシュボードの正確な HTTPS オリジンを指定して `ocx gui pair --origin <dashboard-origin>` を実行し、そのブラウザーにワンタイムコードを入力します。
+
 1. Hub ダッシュボードで **Remote Workspace** を開きます。
 2. **Create pairing code** を選びます。
 3. コンピューター 2 で、公開したいプロジェクトのディレクトリへ移動します。

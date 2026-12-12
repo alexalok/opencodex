@@ -238,16 +238,11 @@ describe("remote hub guide translations", () => {
 
         // Ordering is the whole fix. A guide that sets the field first and shows `{}` further
         // down still fails verbatim on the fresh standalone config it told the reader to build.
-        for (const parent of ["hub", "remoteGui"] as const) {
-          const initializer = source.indexOf(`ocx config set ${parent} '{}'`);
-          const nested = source.indexOf(`ocx config set ${parent}.`);
-          expect(initializer, `${locale} no longer initializes an empty ${parent} object`).toBeGreaterThanOrEqual(0);
-          expect(nested, `${locale} no longer sets any ${parent} field`).toBeGreaterThanOrEqual(0);
-          expect(
-            initializer,
-            `${locale} sets a ${parent}.<field> before creating ${parent}, which fails on a fresh config`,
-          ).toBeLessThan(nested);
-        }
+        const initializer = source.indexOf(`ocx config set hub '{}'`);
+        const nested = source.indexOf(`ocx config set hub.`);
+        expect(initializer, `${locale} must initialize the hub object first`).toBeGreaterThanOrEqual(0);
+        expect(nested, `${locale} must set a hub field after initialization`).toBeGreaterThan(initializer);
+        expect(source).not.toMatch(/config set remoteGui(?:\.|\s)/);
 
         // The error text is terminal output, so it stays literal in every language: it is how a
         // reader who already hit the failure recognizes their own screen.

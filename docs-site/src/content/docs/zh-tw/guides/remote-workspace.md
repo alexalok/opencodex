@@ -44,6 +44,8 @@ Codex Remote Workspace 使用目前的 App Server 權限設定檔。若 Hub 選�
 
 ## 配對 Executor
 
+在 Hub 上執行 `ocx gui pair --origin <dashboard-origin>`，指定儀表板實際使用的 HTTPS 來源，再於該瀏覽器輸入一次性配對碼。
+
 1. 在 Hub 儀表板開啟 **Remote Workspace**。
 2. 選擇 **Create pairing code**。
 3. 在電腦 2 上，切換至要公開的專案目錄。

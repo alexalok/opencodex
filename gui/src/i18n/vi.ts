@@ -3471,7 +3471,7 @@ export const vi: Record<TKey, string> = {
   "api.key.revealHint": "Nhấp để hiện toàn bộ khóa",
   "api.key.hideHint": "Nhấp để ẩn toàn bộ khóa",
   "api.key.revealFailed": "Không tải được toàn bộ khóa.",
-  "api.key.revealDenied": "Hiển thị khóa đã lưu yêu cầu phiên được người vận hành cấp quyền. Ghép nối trình duyệt này để tiếp tục, hoặc đăng nhập qua danh tính Tailscale tin cậy.",
+  "api.key.revealDenied": "Để xem khóa đã lưu, hãy ghép đôi trình duyệt này bằng mã dùng một lần của người vận hành.",
   "api.key.mutationHidden": "Khóa đã được tạo hoặc quá trình xoay khóa đã bắt đầu, nhưng giá trị chỉ hiển thị một lần đã bị ẩn vì phiên hoặc màn hình đã thay đổi.",
   "api.key.copyFailedShort": "Không sao chép được. Hãy chọn key và sao chép thủ công.",
   "api.key.deleteRowAria": "Xóa {name}",

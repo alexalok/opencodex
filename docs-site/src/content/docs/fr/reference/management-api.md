@@ -47,9 +47,7 @@ Sur une liaison de bouclage, l'amorçage du tableau de bord peut recevoir un ide
 Chaque session dure cinq minutes et est liée à l'origine exacte du tableau de bord. Les requêtes sûres doivent
 correspondre à cette origine. Les méthodes non sûres exigent également l'en-tête `Origin` du navigateur et le jeton CSRF de la session.
 
-L'émission de sessions est désactivée dès que l'authentification du plan de données est requise, notamment pour les liaisons
-distantes. Un opérateur distant doit s'authentifier avec le jeton d'administrateur brut ; aucune session d'interface graphique propre au bouclage
-n'est créée.
+Lorsque le plan de données exige une authentification, le tableau de bord ne reçoit pas de session locale automatique. Sur le hub, exécutez `ocx gui pair --origin <dashboard-origin>` avec l’origine HTTPS exacte du tableau de bord. Saisissez le code à usage unique dans ce navigateur. La session distante dure 12 heures. Chaque requête autorisée prolonge sa durée. Le jeton administrateur reste utilisable pour les opérations de gestion ordinaires.
 
 ## Erreurs courantes
 

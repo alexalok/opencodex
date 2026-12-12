@@ -73,7 +73,7 @@ Si no está disponible, comprueba que consultas el Hub previsto y que tiene acti
 
 ## Emparejar un Ejecutor
 
-1. Empareja el navegador con el Hub mediante el panel de emparejamiento del dashboard. Ejecuta en el Hub el comando `ocx gui pair --origin` que se muestra e introduce el código de un solo uso. Una sesión local o de Tailscale iniciada automáticamente puede consultar el estado, pero no controlar Remote Workspace.
+1. Empareja el navegador con el Hub mediante el panel de emparejamiento del dashboard. Ejecuta en el Hub el comando `ocx gui pair --origin` que se muestra e introduce el código de un solo uso. Una sesión local iniciada automáticamente puede consultar el estado, pero no controlar Remote Workspace.
 2. Abre **Espacio de trabajo remoto** en el dashboard del Hub ya emparejado.
 3. Selecciona **Crear código de emparejamiento**.
 4. En el equipo 2, entra en el directorio del proyecto que quieras compartir.

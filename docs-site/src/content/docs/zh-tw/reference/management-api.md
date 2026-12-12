@@ -36,7 +36,7 @@ Authorization: Bearer <admin-token>
 
 在回送綁定上，儀表板 bootstrap 可接收短期的 `ocx_session_*` 憑證。每個 session 持續五分鐘並綁定到精確的儀表板來源。安全請求必須符合該來源。不安全方法還需要瀏覽器 `Origin` 與 session 的 CSRF token。
 
-Session 簽發在需要 data-plane 認證時停用，這包含遠端綁定。遠端操作者必須以原始管理 token 認證；不簽發回送式 GUI session。
+需要資料平面驗證時，不會自動簽發本機工作階段。在 Hub 上執行 `ocx gui pair --origin <dashboard-origin>`，指定儀表板實際使用的 HTTPS 來源，再於該瀏覽器輸入一次性配對碼。遠端工作階段的有效期間為 12 小時，每次通過授權的請求都會延長有效期間。管理員權杖也可用於一般管理操作。
 
 ## 常見錯誤
 
