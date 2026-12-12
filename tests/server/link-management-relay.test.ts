@@ -504,6 +504,32 @@ describe("Remote Link management relay on the Home", () => {
     expect(body.accounts[0]).not.toHaveProperty("organizationName");
   });
 
+  test("legacy surface usage keeps its range and partition within the admitted key", async () => {
+    const base = await linkBase();
+    const now = Date.now() - 10_000;
+    const usage = (apiKeyId: string, offset: number, surface?: string) => ({
+      requestId: `legacy-${offset}`, apiKeyId, timestamp: now + offset, status: 200, durationMs: 1,
+      provider: "openai", model: "test-model", usageStatus: "unreported",
+      accountLogLabel: apiKeyId === LINKED_ID ? "main" : "pabcdef", surface,
+    });
+    writeFileSync(home.path("usage.jsonl"), [usage("other-key", -1000), usage(LINKED_ID, 0),
+      usage(LINKED_ID, 1, "claude"), usage(LINKED_ID, 2, "claude-desktop"), usage(LINKED_ID, 3, "grok"),
+      usage("other-key", 1000, "claude")].map(row => JSON.stringify(row)).join("\n") + "\n");
+    for (const [surface, count] of Object.entries({ codex: 1, claude: 2, grok: 1, all: 4 })) {
+      const path = `/v1/link-management/api/usage?range=30d&surface=${surface}`;
+      const response = await get(base, path, LINKED_KEY);
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body).toMatchObject({ range: "30d", surface, summary: { requests: count },
+        accounts: [{ accountLogLabel: "main", requests: count }],
+        sourceFilter: { client: "all", device: { kind: "key", id: LINKED_ID } },
+        snapshotWindowStart: now, snapshotWindowEnd: now + 3 });
+      const head = await get(base, path, LINKED_KEY, { method: "HEAD" });
+      expect(head.status).toBe(200);
+      expect(await head.text()).toBe("");
+    }
+  });
+
   test("new source filters stay bound to the admitted link key for GET and HEAD", async () => {
     const base = await linkBase();
     const now = Date.now();
@@ -514,7 +540,9 @@ describe("Remote Link management relay on the Home", () => {
       .map(row => JSON.stringify(row)).join("\n") + "\n");
     const own = "/v1/link-management/api/usage?client=codex&device=key&apiKeyId=linked-key";
     const forbidden = [
-      "?client=codex&device=all", "?client=codex&device=no-key",
+      "?surface=codex&surface=all", "?surface=invalid", "?surface=codex&failures=1", "?surface=grok&jev=1",
+      "?surface=codex&apiKeyId=other-key", "?surface=claude&apiKeyId=linked-key&apiKeyId=other-key",
+      "?surface=codex&client=all&device=key&apiKeyId=linked-key", "?client=codex&device=all", "?client=codex&device=no-key",
       "?client=codex&device=key&apiKeyId=other-key", "?client=codex&device=key",
       "?client=codex&device=key&apiKeyId=linked-key&apiKeyId=other-key",
     ];

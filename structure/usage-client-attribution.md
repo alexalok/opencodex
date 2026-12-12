@@ -49,6 +49,9 @@ in unfiltered reports; unchanged attempt sets retain the recorded row status.
 `src/server/management/usage-aggregate-cache.ts` keys retained aggregates by both source
 dimensions, and `src/server/management/logs-usage-routes.ts` validates the complete query before
 special projections. The device inventory requires a dashboard session and refuses child scope.
+For a legacy Remote Link usage request, the relay binds the source filter to the admitting key.
+The summary then partitions those rows by the requested surface, including both Claude surfaces
+when the dashboard requests Claude.
 It lists exactly the configured keys the facets route can select, bounded like them, with
 `configured` telling the picker it may list them before counts and `linked` whether a Remote Link
 supplies the label. Link records only label keys, so a link whose key was removed adds nothing. A
