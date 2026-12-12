@@ -861,11 +861,16 @@ describe("release asset verification", () => {
       const desktopTargets = releaseMatrixTargets(
         readFileSync(join(root, ".github", "workflows", "release.yml"), "utf8"),
       ).desktopTargets;
+      // The ocx-child builds, read from the package-ocx-child matrix itself rather than from the verifier's table.
+      const childAssets = [...readFileSync(repoPath(".github", "workflows", "release-ocx-child.yml"), "utf8")
+        .matchAll(/^ {12}asset: (ocx-child-\S+)$/gm)].map(match => match[1]!);
+      expect(childAssets.length).toBe(5);
       const produced = [
         ...standaloneTargets.filter(target => !excludeMacos || !target.startsWith("bun-darwin-"))
           .map(target => standaloneArchiveName(VERSION, target)),
         ...desktopTargets.filter(target => !excludeMacos || !target.endsWith("-apple-darwin")).flatMap(target =>
           bundlesByTarget[target]!.map(bundle => `OpenCodex-${VERSION}-${bundle.name}`)),
+        ...childAssets,
       ];
       const updaterSuffixes = new Set(Object.values(platformFiles));
       const signed = new Set(
@@ -898,6 +903,10 @@ describe("release asset verification", () => {
         expect(() => buildUpdaterManifest({ version: VERSION, dir, repo: "lidge-jun/opencodex",
           out: manifestPath, requireAll: true })).toThrow(/Missing signed updater platforms: darwin/);
       }
+      // The manifest package-npm packs: one line per ocx-child build, the digest of the bytes in the bundle.
+      const childManifest = join(root, "ocx-child-SHA256SUMS");
+      const childLine = (name: string, bytes: Buffer) => `${createHash("sha256").update(bytes).digest("hex")}  ${name}\n`;
+      writeFileSync(childManifest, childAssets.map(name => childLine(name, readFileSync(join(dir, name)))).join(""));
       const receipt = verifyReleaseAssets({
         version: VERSION,
         dir,
@@ -908,12 +917,14 @@ describe("release asset verification", () => {
         receiptOut: receiptPath,
         requireSignatures: true,
         excludeMacos,
+        ocxChildManifest: childManifest,
       });
 
       expect(receipt.expectedFiles).toBe(expected.length);
       expect(receipt.checksumsVerified)
         .toBe(produced.length);
       expect(receipt.signaturesVerified).toBe(signed.size);
+      expect(receipt.ocxChildManifestVerified).toBe(5);
       // Same rule as the signed set: the platform list is the updater table's keys,
       // not a copy of them.
       expect(receipt.manifestPlatforms).toEqual(Object.keys(platformFiles)
@@ -938,6 +949,28 @@ describe("release asset verification", () => {
       writeAsset(dir, windowsName, Buffer.from("tampered bytes"));
       expect(verifySelected).toThrow(/Signature verification failed/);
       writeAsset(dir, windowsName, original);
+      // A packed manifest that names other bytes, or misses a build, never verifies.
+      const verifyWith = (text: string) => {
+        writeFileSync(childManifest, text);
+        return () => verifyReleaseAssets({ version: VERSION, dir, repo: "lidge-jun/opencodex",
+          sha: "0123456789abcdef0123456789abcdef01234567", repoRoot: root, manifestOut: manifestPath,
+          requireSignatures: true, excludeMacos, ocxChildManifest: childManifest });
+      };
+      const honest = childAssets.map(name => childLine(name, readFileSync(join(dir, name))));
+      expect(verifyWith(honest.slice(1).join("") + childLine(childAssets[0]!, Buffer.from("tampered")))).toThrow(/does not match/);
+      expect(verifyWith(honest.slice(1).join(""))).toThrow(/lists/);
+      expect(verifyWith("")).toThrow(/lists nothing/);
+
+      // The GitHub-only fork publishes the same desktop/standalone profile without npm child builds.
+      const forkOptions = { version: VERSION, dir, repo: "alexalok/opencodex", sha: "fixture",
+        repoRoot: root, requireSignatures: true, excludeMacos, manifestOut: manifestPath };
+      expect(() => verifyReleaseAssets(forkOptions)).toThrow(/Unexpected files/);
+      for (const name of childAssets) {
+        rmSync(join(dir, name));
+        rmSync(join(dir, name + ".sha256"));
+      }
+      expect(verifyReleaseAssets(forkOptions).ocxChildManifestVerified).toBe(0);
+      for (const name of childAssets) writeAsset(dir, name, Buffer.from(`payload:${name}`));
 
       // Anything beyond the expected set is refused rather than published.
       writeFileSync(join(dir, "stray.txt"), "stray");

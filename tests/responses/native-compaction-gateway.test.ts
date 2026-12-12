@@ -16,6 +16,7 @@ import * as destinations from "../../src/providers/openai-tiers-destination";
 import type { OcxProviderConfig } from "../../src/types";
 import { compactionItemToText, encodeCompactionSummary } from "../../src/responses/compaction";
 import { createRequestExecutionBudget } from "../../src/lib/request-execution-budget";
+import { setReplayRefusalRetryable, UPSTREAM_RESET_REPLAY_REFUSED_CODE } from "../../src/lib/upstream-retry";
 
 useFixtureInferenceDns(["api.openai.com", "chatgpt.com"]);
 
@@ -74,6 +75,28 @@ describe("native gateway transport", () => {
     if (previousHome === undefined) delete process.env.OPENCODEX_HOME;
     else process.env.OPENCODEX_HOME = previousHome;
   });
+
+  for (const retryable of [false, true]) test.each(["none", "body", "header"])(
+    `native compact reset refusal honors %s veto (retryable=${retryable})`, async veto => {
+      setReplayRefusalRetryable(retryable);
+      try {
+        let sends = 0;
+        globalThis.fetch = (async () => {
+          sends++;
+          return Response.json({ error: { code: UPSTREAM_RESET_REPLAY_REFUSED_CODE,
+            ...(veto === "body" ? { retryable: false } : {}) } }, {
+            status: 503, headers: veto === "header" ? { "x-should-retry": "false" } : {},
+          });
+        }) as typeof fetch;
+        const config = { ...getDefaultConfig(), defaultProvider: "gw", providers: { gw: nativeProvider } };
+        const response = await handleResponsesCompact(compactionRequest(baseCompactionBody()), config, { model: "", provider: "" });
+        const allowRetry = retryable && veto === "none";
+        expect({ sends, status: response.status, retry: response.headers.get("x-should-retry") })
+          .toEqual({ sends: 1, status: allowRetry ? 502 : 429, retry: String(allowRetry) });
+        expect((await response.json()).error.code).toBe(UPSTREAM_RESET_REPLAY_REFUSED_CODE);
+      } finally { setReplayRefusalRetryable(false); }
+    },
+  );
 
   test("handler selects native passthrough instead of synthesizing ocx1 output", async () => {
     let sent: Record<string, unknown> = {};

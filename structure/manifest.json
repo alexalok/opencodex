@@ -169,7 +169,11 @@
       "tier": 4,
       "title": "Luna Reserve Capability",
       "scope": "codexReserveEnabled, its one-time seed from codexDesktopAuthless, and the shared writer projection.",
-      "documents": ["src/config/reserve-capability.ts", "src/config/persisted-projections.ts", "src/server/reserve-capability-startup.ts"]
+      "documents": [
+        "src/config/reserve-capability.ts",
+        "src/config/persisted-projections.ts",
+        "src/server/reserve-capability-startup.ts"
+      ]
     },
     {
       "path": "config-ownership.md",
@@ -210,9 +214,7 @@
       "tier": 2,
       "title": "Codex Home",
       "scope": "CODEX_HOME resolution, the files opencodex manages there, and Codex-home diagnostics.",
-      "documents": [
-        "src/codex/"
-      ]
+      "documents": ["src/codex/"]
     },
     {
       "path": "codex-prompts.md",
@@ -325,16 +327,18 @@
       "tier": 2,
       "title": "Routed-row authorship",
       "scope": "Generated routed-row ownership signals and combo catalog description overrides.",
-      "documents": [
-        "src/codex/catalog/ownership.ts"
-      ]
+      "documents": ["src/codex/catalog/ownership.ts"]
     },
     {
       "path": "catalog-routed-defaults.md",
       "tier": 2,
       "title": "Routed catalog row defaults",
       "scope": "Config-first routed-row instruction and verbosity defaults, their validation, capture and precedence.",
-      "documents": ["src/codex/catalog/routed-defaults.ts", "src/config/schema/routed-catalog-defaults.ts", "src/types/routed-catalog-defaults.ts"]
+      "documents": [
+        "src/codex/catalog/routed-defaults.ts",
+        "src/config/schema/routed-catalog-defaults.ts",
+        "src/types/routed-catalog-defaults.ts"
+      ]
     },
     {
       "path": "subagents.md",
@@ -352,9 +356,7 @@
       "tier": 2,
       "title": "Subagent Surface And Capacity",
       "scope": "Surface mode, hybrid global flag, concurrent child limits and canonical Codex setting ownership.",
-      "documents": [
-        "src/codex/"
-      ]
+      "documents": ["src/codex/"]
     },
     {
       "path": "advisor.md",
@@ -365,6 +367,8 @@
         "src/advisor/",
         "src/server/management/advisor-routes.ts",
         "src/server/advisor-destination.ts",
+        "src/server/chat-native-eligibility.ts",
+        "src/server/messages-native-eligibility.ts",
         "src/server/responses/advisor-slot.ts",
         "src/server/responses/advisor-question.ts",
         "src/server/responses/advisor-plan-slot.ts",
@@ -372,7 +376,8 @@
         "src/server/capture-admission-policy.ts",
         "src/types/admission-policy.ts",
         "src/server/inference/advisor-diagnostics.ts",
-        "src/lib/advisor-activation.ts"
+        "src/lib/advisor-activation.ts",
+        "src/lib/advisor-model.ts"
       ]
     },
     {
@@ -518,27 +523,21 @@
       "tier": 3,
       "title": "Policy Candidate Fallback",
       "scope": "Original policy authorization, concrete candidate retries and physical destination deduplication.",
-      "documents": [
-        "src/server/"
-      ]
+      "documents": ["src/server/"]
     },
     {
       "path": "transports/responses-spend.md",
       "tier": 3,
       "title": "Responses Spend Reservations",
       "scope": "Credential-hop and durable spend reservations, and what a spent budget tells the client.",
-      "documents": [
-        "src/lib/"
-      ]
+      "documents": ["src/lib/"]
     },
     {
       "path": "transports/streaming-health.md",
       "tier": 3,
       "title": "Streaming Health And WebSocket",
       "scope": "Heartbeat and stall deadlines, plus the opt-in WebSocket transport.",
-      "documents": [
-        "src/server/"
-      ]
+      "documents": ["src/server/"]
     },
     {
       "path": "transports/inventory.md",
@@ -560,9 +559,7 @@
       "tier": 3,
       "title": "Images Data Plane",
       "scope": "Standalone image generation/edit relay and local hosted Responses image display.",
-      "documents": [
-        "src/server/"
-      ]
+      "documents": ["src/server/"]
     },
     {
       "path": "data-planes/search.md",
@@ -587,7 +584,11 @@
       "tier": 3,
       "title": "Claude Tool Loading: Append-only and Chat Dispatcher",
       "scope": "Physical-adapter tool-loading projections (Responses additional_tools and the Chat use_loaded_tool dispatcher with its response rewrite), preserved catalogs, fallback exclusions and opt-in prerequisites.",
-      "documents": ["src/claude/", "src/server/responses/", "src/types/claude-tool-loading.ts"]
+      "documents": [
+        "src/claude/",
+        "src/server/responses/",
+        "src/types/claude-tool-loading.ts"
+      ]
     },
     {
       "path": "data-planes/gemini-native.md",
@@ -674,6 +675,20 @@
       ]
     },
     {
+      "path": "data-planes/replay-refusals.md",
+      "tier": 3,
+      "title": "Replay Refusals",
+      "scope": "Terminal replay verdicts, fixed HTTP and SSE projection, transport provenance, quota evidence and image-summary accounting across recovery boundaries.",
+      "documents": [
+        "src/lib/upstream-retry.ts",
+        "src/client/link-relay.ts",
+        "src/server/responses/fetch-helpers.ts",
+        "src/server/responses/native-terminal-replay.ts",
+        "src/server/responses/non-replayable-error.ts",
+        "src/server/responses/image-context-recovery.ts"
+      ]
+    },
+    {
       "path": "data-planes/chat-reasoning-details.md",
       "tier": 3,
       "title": "Provider Signatures on the Chat Wire",
@@ -688,9 +703,7 @@
       "tier": 3,
       "title": "Protocol Paths",
       "scope": "Shared protocol vocabulary, declared feature dispositions, the ingress-by-upstream baseline, plan/trace shapes, and protocol settings.",
-      "documents": [
-        "src/protocols/"
-      ]
+      "documents": ["src/protocols/"]
     },
     {
       "path": "providers/anthropic-progress.md",
@@ -713,16 +726,19 @@
       "tier": 4,
       "title": "Anthropic per-message effort",
       "scope": "Experimental default-off effort history that keeps the Anthropic prompt cache across mid-conversation effort changes.",
-      "documents": ["src/adapters/", "src/responses/", "src/server/", "src/types/"]
+      "documents": [
+        "src/adapters/",
+        "src/responses/",
+        "src/server/",
+        "src/types/"
+      ]
     },
     {
       "path": "providers/anthropic-account-thresholds.md",
       "tier": 4,
       "title": "Anthropic Account Thresholds",
       "scope": "Account-owned usage thresholds, inheritance, routing boundaries and durable policy changes.",
-      "documents": [
-        "src/oauth/"
-      ]
+      "documents": ["src/oauth/"]
     },
     {
       "path": "providers/meta-muse.md",
@@ -742,34 +758,31 @@
       "tier": 4,
       "title": "OAuth Preset Reconciliation",
       "scope": "Operator limits and per-model declarations across startup reconciliation and OAuth upsert.",
-      "documents": [
-        "src/oauth/"
-      ]
+      "documents": ["src/oauth/"]
     },
     {
       "path": "providers/oauth-credential-siblings.md",
       "tier": 4,
       "title": "OAuth Credential Siblings",
       "scope": "Provider rows that sign in through another provider's login: one auth-store slot, owner-named refresh, sibling-only login publication and last-row credential release.",
-      "documents": ["src/oauth/", "src/server/management/provider-credential-release.ts"]
+      "documents": [
+        "src/oauth/",
+        "src/server/management/provider-credential-release.ts"
+      ]
     },
     {
       "path": "providers/antigravity-account-import.md",
       "tier": 4,
       "title": "Antigravity Account Import",
       "scope": "Cockpit Tools import schema, identity check, probe-gated project_id fallback and no-write failure paths.",
-      "documents": [
-        "src/oauth/"
-      ]
+      "documents": ["src/oauth/"]
     },
     {
       "path": "providers/claude-cli-replay.md",
       "tier": 4,
       "title": "Claude CLI Replay",
       "scope": "Claude CLI stable replay, canonical tool schemas, capture-only client tool ownership and subscription usage admission.",
-      "documents": [
-        "src/adapters/"
-      ]
+      "documents": ["src/adapters/"]
     },
     {
       "path": "providers-and-adapters.md",
@@ -1597,7 +1610,13 @@
       "tier": 6,
       "title": "Managed Service Logging",
       "scope": "Service-only console timestamps and bounded copy-truncate log retention. Producer bounds for combo positions, target providers and effort diagnostics.",
-      "documents": ["src/service/logging.ts", "src/combos/resolve.ts", "src/combos/request.ts", "src/combos/request-capability.ts", "src/server/responses/core-combo.ts"]
+      "documents": [
+        "src/service/logging.ts",
+        "src/combos/resolve.ts",
+        "src/combos/request.ts",
+        "src/combos/request-capability.ts",
+        "src/server/responses/core-combo.ts"
+      ]
     },
     {
       "path": "ops/service-health-recovery.md",
