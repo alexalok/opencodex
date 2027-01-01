@@ -213,6 +213,7 @@ import { supportedLadderFor } from "../effort-policy";
 import {
   catalogModelSupportsServiceTier,
   inspectResponseLogJson,
+  suppressUsageDebugBody,
   readConfiguredCodexServiceTier,
   requestLogSpeedLabel,
   usageFromResponsesPayload,
@@ -232,7 +233,9 @@ import { hasResponsesItemIdRepair, relaySseWithResponsesItemIdRepair } from "../
 import type { EffectiveSubagentRoster, SpawnAgentSurface } from "../../codex/catalog";
 import { codexAuthContextLogLabel } from "../../codex/account-label";
 import { rebindPoolCreditPolicy } from "../../codex/pool-credit-policy";
-import { clientCancelledResponse } from "./core-errors";
+import { clientCancelledResponse, readDisplaySafeErrorText } from "./core-errors";
+import { createCompactionHandoff, handoffSourceAccountId } from "./compaction-handoff";
+import { stripCompactHandoffEchoes } from "./compact-v1-handoff";
 
 import {
   isCodexDaybreakAlias,
@@ -1027,7 +1030,16 @@ async function handleResponsesCompactInTurn(
       readCompactResponseBytes(upstream, signal, config.stallTimeoutSec);
     const retainCompactRetryResponse = (response: Response) =>
       retainPacedRetryResponse(response, req.signal, readCompactRetryBody);
-    const sendCompactAttempt = (
+    const nativeChatGpt = isCanonicalOpenAiForwardProvider(compactProvider);
+    const handoff = createCompactionHandoff(req, config, {
+      admission, turnAdmissionLease, sendBudget, abortSignal: req.signal,
+      advisorAdmissionPolicy: options.advisorAdmissionPolicy,
+    }, () => suppressUsageDebugBody(logCtx));
+    // Keep the caller's replacement history intact for quota reroutes and the synthetic 404 path.
+    let wireInput = compactBody.input;
+    let handoffInput = compactBody.input;
+    let handoffRetried = false;
+    const sendCompactWire = (
       sendProvider: OcxProviderConfig,
       sendHeaders: Headers,
       recovery: "normal" | "single",
@@ -1051,8 +1063,9 @@ async function handleResponsesCompactInTurn(
         // #8042: `ocx1:`/`ocx2:` are OpenCodex's own transparent envelopes, which no upstream can
         // decode, so canonical and official sends must lower them like ordinary turns do. `false`
         // leaves native blobs to the account-change scrub that already owns them on this path.
+        const wireBody = wireInput === compactBody.input ? compactBody : { ...compactBody, input: wireInput };
         let replayBody = gatewayReplayParsed ? sanitizeReasoningInputContent(scrubOcxCompactionItems(
-          compactBody, destinationDecodesNativeCompactionBlob(sendProvider),
+          wireBody, destinationDecodesNativeCompactionBlob(sendProvider),
           gatewayReplayParsed._stripReasoningEncryptedContent === true,
         ), {
           preserveRawReasoningContent: !isOpenAiOperatedResponsesDestination(sendProvider)
@@ -1061,7 +1074,7 @@ async function handleResponsesCompactInTurn(
           stripEncryptedContent: gatewayReplayParsed._stripReasoningEncryptedContent === true || requireSendPlaintextReasoning,
           dropForeignItemId: gatewayReplayParsed._dropForeignReasoningItemIds === true,
           requirePlaintextReasoning: requireSendPlaintextReasoning,
-        }) : scrubOcxCompactionItems(compactBody, destinationDecodesNativeCompactionBlob(sendProvider), false) as typeof compactBody;
+        }) : scrubOcxCompactionItems(wireBody, destinationDecodesNativeCompactionBlob(sendProvider), false) as typeof compactBody;
         if (!isOpenAiOperatedResponsesDestination(sendProvider) && sendProvider.dropResponsesReasoningItems === true) {
           replayBody = dropResponsesReasoningInputItems(replayBody) as typeof replayBody;
         }
@@ -1082,6 +1095,8 @@ async function handleResponsesCompactInTurn(
           ).body as typeof replayBody;
           validateFinalCustomToolCompatibility(replayBody, sendProvider.supportsResponsesCustomTools);
         }
+        // Retained checkpoints can expand into several wire items, shifting input[N] errors.
+        if (handoff && nativeChatGpt && !handoffRetried) handoffInput = (replayBody as typeof compactBody).input;
         return replayBody;
       };
       const doFetch = (upstreamRecovery?: UpstreamSendRecovery) => fetchWithHeaderTimeout(
@@ -1176,6 +1191,31 @@ async function handleResponsesCompactInTurn(
         });
     };
 
+    // An alternate may be the first account to reject the old checkpoint. Rebuild once using
+    // that same credential and the shared physical-send budget, before any client output.
+    const sendCompactAttempt: typeof sendCompactWire = !handoff || !nativeChatGpt ? sendCompactWire
+      : async (provider, headers, mode, ctx, receipt) => {
+      const response = await sendCompactWire(provider, headers, mode, ctx, receipt);
+      if (handoffRetried || configuredSendBudgetExhausted()
+        || (response.status !== 400 && response.status !== 422)
+        || await hasUpstreamReplayRefusal(response, req.signal, { requireCompleteBody: true })
+        || req.signal.aborted) return response;
+      const error = await readDisplaySafeErrorText(response.clone(), req.signal, "");
+      const recovered = await handoff.recover(handoffInput, error);
+      if (recovered === undefined || configuredSendBudgetExhausted() || req.signal.aborted) return response;
+      handoffRetried = true;
+      wireInput = recovered;
+      try {
+        const retry = await sendCompactWire(provider, headers, "single", ctx, { recovery: "opaque-blob-rejection" });
+        void response.body?.cancel().catch(() => undefined);
+        return retry;
+      } catch (err) {
+        if (err instanceof SendBudgetExhaustedError && !req.signal.aborted) return response;
+        void response.body?.cancel().catch(() => undefined);
+        throw err;
+      }
+    };
+
     // The account each outcome belongs to. Reassigned only when the alternate send below
     // actually happens, so every recorder call names the context that produced it.
     let outcomeCtx = authCtx;
@@ -1204,6 +1244,8 @@ async function handleResponsesCompactInTurn(
     try {
       // Same connect timeout + keep-alive reset + transient-5xx recovery as /v1/responses —
       // compact hits the same ChatGPT host and must soft-avoid / clear affinity (#186).
+      if (handoff) wireInput = await handoff.prepare(compactBody.input, nativeChatGpt);
+      if (req.signal.aborted) throw req.signal.reason;
       upstream = await sendCompactAttempt(compactProvider, headers, "normal", authCtx);
     } catch (err) {
       if (req.signal.aborted) {
@@ -1597,7 +1639,7 @@ async function handleResponsesCompactInTurn(
     ].filter(Boolean);
     // An alternate's failure can still reach the model handoff or native 404 fallback.
     await hasUpstreamReplayRefusal(upstream, req.signal, { requireCompleteBody: true });
-    const buffered = await bufferCompactResponse(upstream, req.signal, config.stallTimeoutSec, isLocalUpstream(compactUrl));
+    let buffered = await bufferCompactResponse(upstream, req.signal, config.stallTimeoutSec, isLocalUpstream(compactUrl));
     const bufferedErrorText = buffered.ok
       ? ""
       : await buffered.clone().text().catch(() => "");
@@ -1635,11 +1677,22 @@ async function handleResponsesCompactInTurn(
     // request log; the routed branch gets the same through handleResponses. The
     // synthetic buffer errors are not upstream bodies and stay uninspected.
     if (buffered.ok) {
-      const compactText = await buffered.clone().text();
-      if (gatewayReplayParsed) {
+      let compactText = await buffered.clone().text();
+      if (gatewayReplayParsed || handoff) {
         try {
-          if (nativeCompactResponseSchema.safeParse(JSON.parse(compactText)).success) {
-            commitReasoningReplayServingIdentity(gatewayReplayParsed._reasoningReplayScope);
+          const payload = JSON.parse(compactText);
+          if (handoff && wireInput !== compactBody.input && stripCompactHandoffEchoes(payload, handoffInput, wireInput)) {
+            compactText = JSON.stringify(payload);
+            void buffered.body?.cancel().catch(() => undefined);
+            buffered = new Response(compactText, buffered);
+          }
+          if (nativeCompactResponseSchema.safeParse(payload).success) {
+            if (gatewayReplayParsed) commitReasoningReplayServingIdentity(gatewayReplayParsed._reasoningReplayScope);
+            const issuer = handoff && nativeChatGpt && handoffSourceAccountId(outcomeCtx);
+            if (issuer && !req.signal.aborted) handoff?.capture(payload.output, {
+              accountId: issuer, providerName: route.providerName,
+              model: typeof payload.model === "string" && payload.model.trim() ? payload.model : route.modelId,
+            });
           }
         } catch { /* A malformed body cannot establish serving provenance. */ }
       }

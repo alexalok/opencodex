@@ -98,7 +98,7 @@ import {
   rotateAntigravityAccountOnUpstreamFault,
 } from "../../oauth/generic-account-failover";
 import {
-  attemptOpaqueBlobRecovery,
+  attemptOpaqueBlobRecovery, hasNativeCompactionHandoff, preflightPortableCheckpoint,
   consoleGoUploadRejectionBody,
   CONSOLE_GO_UPLOAD_RETRY_DELAY_MS,
   refusedReasoningEffortDowngrade,
@@ -195,7 +195,7 @@ export async function prepareAdapterExchange(
     | "pendingHopPermit"
     | "workflowRootId"
     | "claimAmbiguousResend"
-    | "sendsUsed"
+    | "initialAdapterSendsUsed"
     | "targetSendsUsed"
     | "compactHandoffSendCeiling"
     | "initialSendAllowance"
@@ -482,7 +482,7 @@ export async function prepareAdapterExchange(
       const initialSendCap = transientPolicy || resetPolicy
         || (options.comboAttempt && route.provider.adapter === "google")
         ? transientSendCapFor(transientPolicy?.attempts,
-          (options.comboAttempt || compactPrepaid) ? 0 : sendBudgetState.sendsUsed)
+          (options.comboAttempt || compactPrepaid) ? 0 : sendBudgetState.initialAdapterSendsUsed)
         // Anthropic sends are counted for the funded roster, not narrowed: keep the reset ladder.
         : anthropicInstance && !options.comboAttempt && !compactPrepaid && !autoPauseEnabled ? RESET_RETRY_MAX_ATTEMPTS : 1;
       const fetchWithRetryPolicy = (route.provider.adapter === "google" || transientPolicy)
@@ -890,10 +890,13 @@ export async function prepareAdapterExchange(
         return { failed: formatErrorResponse(502, "upstream_error", msg) };
       }
     };
-    const refetchThinkingSignature = () => {
+    const refetchOpaqueState = () => {
       invalidateSameTargetRequest();
       return rebuildAndRefetch("opaque-blob-rejection");
     };
+    if (parsed._portableCompaction && hasNativeCompactionHandoff(parsed) && !sendBudgetExhausted()) {
+      upstreamResponse = await preflightPortableCheckpoint(upstreamResponse, transportState.sameTargetRequest?.body, opaqueBlobRecoveryGuard, upstream.signal);
+    }
   if (!upstreamResponse.ok) {
     const rotateAntigravityAuth = async (
       failedResponse: Response,
@@ -1783,10 +1786,7 @@ export async function prepareAdapterExchange(
         parsed,
         guard: opaqueBlobRecoveryGuard,
         signal: upstream.signal,
-      }, recovery => {
-        invalidateSameTargetRequest();
-        return rebuildAndRefetch(recovery);
-      });
+      }, refetchOpaqueState);
       if (opaqueBlobRecovery.kind === "failed") return opaqueBlobRecovery.response;
       if (opaqueBlobRecovery.kind === "recovered") {
         upstreamResponse = opaqueBlobRecovery.response;
@@ -1985,7 +1985,7 @@ export async function prepareAdapterExchange(
     get localUpstream() { return isLocalUpstream(transportState.sameTargetRequest?.url ?? route.provider.baseUrl); },
     upstreamResponse,
     thinkingSignatureRecovery,
-    refetchThinkingSignature,
+    refetchThinkingSignature: refetchOpaqueState,
     rateLimitPolicy,
     get rateLimitRetries(): typeof rateLimitRetries {
       return rateLimitRetries;

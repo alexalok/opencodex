@@ -1,3 +1,4 @@
+import { COMPACTION_HANDOFF } from "../../responses/compaction";
 import { ENCRYPTED_FUNCTION_OUTPUT_REJECTION, upstreamErrorMessageFromPayload } from "../../lib/errors";
 import { readBoundedResponseBody } from "../../lib/bounded-body";
 import { isHardPolicyOrOriginRefusal } from "../../lib/hard-refusal";
@@ -12,6 +13,8 @@ import type { AdapterRequest } from "../../adapters/base";
 import { isNonReplayableResponse, retainPacedRetryResponse } from "../../lib/upstream-retry";
 import type { OcxParsedRequest } from "../../types";
 import type { RequestLogContext } from "../request-log";
+import { preflightComboStreamResponse } from "./combo-stream-preflight";
+import { isNativeCheckpoint, rejectedCheckpoint } from "./compaction-handoff-rejection";
 import { takeLocalFailureState } from "../request-log-failure-detail";
 import type { AttemptRecoveryKind } from "../../usage/log";
 import { rememberReasoningReplayOpaqueBlobRejection } from "../../responses/reasoning-replay-cache";
@@ -335,8 +338,10 @@ export function isSelfIdentifiedOpaqueBlobRejection(bodyText: string): boolean {
 export function retainedReasoningStreamCandidate(parsed: OcxParsedRequest, outboundBody: string | undefined): boolean {
   // A restored thread has no process-local serving record. Inspect its actual outbound
   // opaque state too; only an explicit zero-output rejection can authorize the rebuild.
-  return parsed._stripReasoningEncryptedContent !== true
-    && outboundResponsesBodyCarriesOpaqueBlob(outboundBody);
+  if (parsed._stripReasoningEncryptedContent === true) {
+    return hasNativeCompactionHandoff(parsed) && !!outboundResponsesInput(outboundBody)?.some(isNativeCheckpoint);
+  }
+  return outboundResponsesBodyCarriesOpaqueBlob(outboundBody);
 }
 
 /**
@@ -354,7 +359,8 @@ export function retainedReasoningStreamRejection(
   const { type, response } = payload as { type?: unknown; response?: { error?: unknown } };
   if (type !== "error" && type !== "response.failed") return false;
   const envelope = type === "error" ? payload : { error: response?.error };
-  if (!isSelfIdentifiedOpaqueBlobRejection(JSON.stringify(envelope))) return false;
+  if (!isSelfIdentifiedOpaqueBlobRejection(JSON.stringify(envelope))
+    && !(hasNativeCompactionHandoff(parsed) && rejectedCheckpoint(outboundResponsesInput(outboundBody), envelope))) return false;
   preflightLog.terminalHttpStatus = 400;
   return true;
 }
@@ -551,7 +557,35 @@ export function resetStreamedOpaqueBlobLogContext(logCtx: RequestLogContext): vo
 }
 
 
-export type OpaqueBlobRecoveryGuard = { attempted: boolean };
+export function hasNativeCompactionHandoff(parsed: OcxParsedRequest): boolean {
+  return parsed[COMPACTION_HANDOFF]?.native === true;
+}
+
+export type OpaqueBlobRecoveryGuard = {
+  attempted: boolean;
+  /** Stream projection can discard the item index or nested upstream code. */
+  earlyRejection?: unknown;
+};
+
+/** A portable compaction on ChatGPT uses adapter dispatch, bypassing passthrough's
+ * native stream preflight. Project only a refusal of the submitted checkpoint. */
+export async function preflightPortableCheckpoint(
+  response: Response, body: string | undefined, guard: OpaqueBlobRecoveryGuard, signal: AbortSignal,
+): Promise<Response> {
+  if (!response.ok || guard.attempted || signal.aborted) return response;
+  const input = outboundResponsesInput(body);
+  if (!input?.some(isNativeCheckpoint)) return response;
+  const log: RequestLogContext = { model: "", provider: "" };
+  let rejection: unknown;
+  const preflight = await preflightComboStreamResponse(response, log, payload => {
+    if (!rejectedCheckpoint(input, payload)) return false;
+    rejection = payload;
+    log.terminalHttpStatus = 400;
+    return true;
+  }, { signal, replayReadErrors: true, allowMissingContentType: true });
+  if (preflight.kind === "failed") guard.earlyRejection = rejection;
+  return preflight.response;
+}
 
 
 export type OpaqueBlobRecoveryResult<Failure = Response> =
@@ -579,13 +613,25 @@ export async function attemptOpaqueBlobRecovery<Failure = Response>(
     args.guard.attempted,
     args.signal,
   );
-  if (errorBody === undefined || !shouldAttemptOpaqueBlobRecovery({
+  if (errorBody === undefined || args.signal.aborted) return { kind: "skipped" };
+  const handoff = args.parsed[COMPACTION_HANDOFF];
+  const recoveredCheckpoint = handoff?.native && (args.response.status === 400 || args.response.status === 422)
+    && await handoff.recover(outboundResponsesInput(args.outboundBody), args.guard.earlyRejection ?? errorBody);
+  // A generic invalid_encrypted_content cannot name a checkpoint. With no other
+  // opaque item to scrub, a generic rebuild would repeat the failed wire verbatim.
+  if (handoff?.native && !recoveredCheckpoint) {
+    const input = outboundResponsesInput(args.outboundBody);
+    if (input?.some(isNativeCheckpoint) && !input.some(item => isPlainObject(item) && !isNativeCheckpoint(item)
+      && (typeof item.encrypted_content === "string" || encryptedFunctionOutputParts(item.output)
+        || encryptedFunctionOutputParts(item.content)))) return { kind: "skipped" };
+  }
+  if (args.signal.aborted || (!recoveredCheckpoint && !shouldAttemptOpaqueBlobRecovery({
     status: args.response.status,
     adapterName: args.adapterName,
     outboundBody: args.outboundBody,
     errorBody,
     alreadyAttempted: args.guard.attempted,
-  })) {
+  }))) {
     return { kind: "skipped" };
   }
 
@@ -599,7 +645,7 @@ export async function attemptOpaqueBlobRecovery<Failure = Response>(
           : {}),
       }
     : undefined;
-  prepareOpaqueBlobRecovery(args.parsed);
+  if (!recoveredCheckpoint) prepareOpaqueBlobRecovery(args.parsed);
   if (!args.preserveResponse) {
     try { void args.response.body?.cancel().catch(() => {}); } catch { /* already consumed/closed */ }
   }
@@ -610,7 +656,7 @@ export async function attemptOpaqueBlobRecovery<Failure = Response>(
   if (args.preserveResponse) {
     try { void args.response.body?.cancel().catch(() => {}); } catch { /* already consumed/closed */ }
   }
-  if (!("failed" in result) && result.ok) {
+  if (!recoveredCheckpoint && !("failed" in result) && result.ok) {
     rememberReasoningReplayOpaqueBlobRejection(rejectedScope);
   }
   return "failed" in result

@@ -380,6 +380,7 @@ export const configSchema = z.object({
   // A malformed marker degrades to unmigrated, which reseeds from the persisted authless flag.
   codexReserveMigration: z.number().int().positive().optional().catch(undefined),
   codexClientCompaction: z.boolean().optional().catch(undefined),
+  compactionHandoff: z.boolean().optional().catch(undefined),
   // Presentation-only label for the injected provider. A malformed value degrades to undefined
   // and the default label is emitted, rather than failing the parse or writing a config Codex
   // would refuse to load — the provider id routing depends on is never derived from it.

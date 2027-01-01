@@ -166,6 +166,8 @@ request terminal. A caught search error can precede a successful answer; later r
 set terminal metadata, and an auxiliary refusal never clears an earlier terminal reason.
 Standalone search without a request budget and non-Anthropic search backends retain their existing paths.
 
+Compaction handoffs reserve a separate auxiliary send for each managed account attempt and leave one send for the target. These sends consume the shared allowance without reducing the target provider’s own initial retry limit. Only a native repair may use the final recovery reserve. `src/lib/request-execution-budget.ts` binds known helper usage to the active auxiliary receipt. Missing usage keeps the conservative reservation.
+
 ## Credential-hop reservations
 
 A credential rotation inside one provider's roster reserves a hop from the request's shared send

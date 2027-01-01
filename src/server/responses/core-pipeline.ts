@@ -9,6 +9,8 @@ import type {
   ResponsesDispatchers,
 } from "./core-options";
 import type { TranslatorBudget } from "../../lib/translator-budget";
+import { preparedInputRefusal } from "./input-admission-response";
+import { prepareResponsesHandoff } from "./compaction-handoff";
 import { prepareResponsesRequest } from "./request-prepare";
 import { prepareResponsesTransport } from "./request-transport";
 import { initialHostedAdvisorSpendRefusal } from "./hosted-advisor-spend";
@@ -90,6 +92,19 @@ export async function handleResponsesInner(
         requestState.route.staticPolicy.model.contextWindow ?? requestState.route.staticPolicy.model.maxInputTokens,
         options.translatorBudget, options.abortSignal ?? req.signal);
     }
+    // Helper sends count against the shared ledger, never the target's transient retry limit.
+    let handoffSends = 0;
+    if (config.compactionHandoff === true) {
+      const before = options.sendBudget?.used ?? 0;
+      const { parsed, route, inboundSelector, clientRequestedStream } = requestState;
+      const projected = await prepareResponsesHandoff(requestContext, parsed, route);
+      handoffSends = (options.sendBudget?.used ?? 0) - before;
+      // Admission saw the short unavailable-summary note. Check the expanded input before sending.
+      if (projected) {
+        const refusal = preparedInputRefusal(parsed, route, config, options, inboundSelector, clientRequestedStream, options.translatorBudget, logCtx);
+        if (refusal) return refusal;
+      }
+    }
     const execute = async (): Promise<Response> => {
       const sidecarState = await prepareResponsesSidecarAuth(requestContext, requestState, transportState);
       if (sidecarState instanceof Response) return markProxyError(sidecarState);
@@ -99,7 +114,7 @@ export async function handleResponsesInner(
         requestState,
         sidecarState,
       );
-      const sendBudgetState = createResponsesSendBudget(requestContext);
+      const sendBudgetState = createResponsesSendBudget(requestContext, handoffSends);
       if (sendBudgetState instanceof Response) return markProxyError(sendBudgetState);
       if ("passthrough" in transportState.adapter && transportState.adapter.passthrough && !sidecarState.routedCompaction) {
         const passthroughResult = await executePassthroughResponse(

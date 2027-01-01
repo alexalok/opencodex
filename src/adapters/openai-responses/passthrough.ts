@@ -11,7 +11,7 @@ import { Buffer } from "node:buffer";
 import type { AdapterRequest, IncomingMeta, ProviderAdapter } from "../base";
 import { namespacedToolName, type AdapterEvent, type OcxParsedRequest, type OcxProviderConfig, type OcxUsage, type TierDecision } from "../../types";
 import { applyCodexRoutingHint, CODEX_RESPONSES_LITE_HEADER, CODEX_RESPONSES_LITE_METADATA_KEY, CODEX_ROUTING_HINT_HEADER, isolateCodexPoolClientMetadata } from "../../codex/forward-transport-headers";
-import { COMPACT_PROMPT, compactionItemToText, decodeCompactionSummary, isCompactionItemType, transferCompactionCiphertextLease } from "../../responses/compaction";
+import { COMPACTION_HANDOFF, COMPACT_PROMPT, compactionItemToText, decodeCompactionSummary, isCompactionItemType, transferCompactionCiphertextLease } from "../../responses/compaction";
 import { decodeServerSentEvents } from "../../lib/sse-decoder";
 import {
   CODEX_FORWARD_BASE_URL,
@@ -184,6 +184,10 @@ export function createResponsesPassthroughAdapter(provider: OcxProviderConfig): 
       const unexpandedMiss = !!parsed.previousResponseId && parsed._previousResponseInputExpanded !== true;
       const replayPrefixLen = parsed._replayPrefixLen;
       let outBody = parsed._rawBody;
+      if (parsed[COMPACTION_HANDOFF] && isPlainObject(outBody) && Array.isArray(outBody.input)) {
+        const input = parsed[COMPACTION_HANDOFF].project(outBody.input);
+        if (input !== outBody.input) outBody = { ...outBody, input };
+      }
       // Clone and tag before any input rewrite can remove, replace, or reorder replay items.
       if (
         typeof replayPrefixLen === "number"
@@ -431,8 +435,9 @@ export function createResponsesPassthroughAdapter(provider: OcxProviderConfig): 
         }
       }
       const threadServingIdentityChanged = parsed._stripReasoningEncryptedContent === true;
-      const stripNativeCompaction = parsed._stripNativeCompactionEncryptedContent === true
-        || threadServingIdentityChanged;
+      const nativeReplay = parsed[COMPACTION_HANDOFF]?.native && isCanonicalOpenAiForwardProvider(provider);
+      const stripNativeCompaction = !nativeReplay
+        && (parsed._stripNativeCompactionEncryptedContent === true || threadServingIdentityChanged);
       // Providers with the strict plaintext tool-continuation contract cannot consume any
       // encrypted reasoning blob, including one whose provenance is unknown. Combo routing
       // separately refuses a proven cross-route replay when no plaintext exists; this final

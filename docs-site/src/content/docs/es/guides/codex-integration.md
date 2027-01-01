@@ -337,7 +337,11 @@ Un veto explícito del modelo de emergencia llega al cliente como `x-should-retr
 
 La recuperación no se reproduce después de la cancelación, la salida semántica, los efectos secundarios de la herramienta, un presupuesto de envío agotado o una autenticación, admisión o rechazo de políticas. Los errores genéricos `400` no habilitan la recuperación. Devin responde a un historial de gran tamaño con una presalida opaca `invalid_argument`; cuando el tamaño estimado de la solicitud está en o cerca de la ventana de entrada del modelo, el adaptador lo informa como `context_length_exceeded` en su lugar, por lo que Codex compacta en un giro ordinario y una compactación fallida califica como un desbordamiento de contexto sin ninguna opción específica de Devin. La estimación utiliza descripciones de herramientas después de la desinfección y truncamiento de Cognition, que coinciden con la solicitud enviada aguas arriba. Una solicitud más pequeña que obtiene el mismo código permanece como `400` simple. El estuche `allowDevinInvalidArgument` por separado cubre solo los `invalid_argument` fallos restantes, y solo en una solicitud de compactación identificada. El intento de emergencia comparte el presupuesto de envío de la solicitud original y nunca comienza un segundo intento de recuperación.
 
-La compactación encriptada nativa está fuera de esta ruta de recuperación: se conserva su error original. No hay modo de truncamiento local automático. Una respuesta aceptada no es prueba de que una larga conversación retuvo sus objetivos; verifique el siguiente turno en el modelo original antes de tratar un resumen de emergencia como una tarea recuperada.
+`compactionRecovery` excluye los puntos de control cifrados nativos. Para usar un punto de control
+de ChatGPT con otro proveedor, activa [`compactionHandoff`](/es/reference/configuration/server/#compaction-handoff).
+Esto puede consumir cuota de ChatGPT y guardar un resumen sin cifrar en disco. Ambas opciones mantienen
+el límite de contexto del modelo de destino. Verifica el siguiente turno en el modelo original para
+confirmar que la conversación conserva sus objetivos.
 
 <a id="authless-codex-desktop-opt-in"></a>
 

@@ -858,6 +858,11 @@ function createRequestExecutionBudgetWithLedger(
           if (executing) throw new Error("Dispatch permit executor already active");
           executing = true;
           const binding: PhysicalSendReporter = () => {};
+          // A helper settles its own receipt while its executor is active. Its usage must
+          // never be attributed to the routed send or a later auxiliary attempt.
+          if (auxiliary) binding.recordUsage = usage => {
+            if (executing && physicalOrdinal !== undefined) producer?.recordUsage?.(physicalOrdinal, usage);
+          };
           binding.bind = (target: SpendScopes & { targetKey?: string }) => {
             if (physicalOrdinal !== undefined && producer) return producer.rebindTarget(target, physicalOrdinal);
             selectedTarget = target;
