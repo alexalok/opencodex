@@ -1,3 +1,4 @@
+import type { COMPACTION_HANDOFF } from "../responses/compaction";
 import type { KiroOAuthMetadata } from "../oauth/types";
 import type { NativeReasoningOwner } from "../responses/reasoning-replay-cache";
 import type { OcxTool, OcxToolChoice } from "./tools";
@@ -162,7 +163,7 @@ export interface OcxParsedRequest {
   /** Native compaction remains nonportable even when reasoning-only retention is enabled. */
   _stripNativeCompactionEncryptedContent?: boolean;
   /** Server-owned outgoing projection. The raw transcript always retains the original item. */
-  _compactionHandoff?: {
+  [COMPACTION_HANDOFF]?: {
     native: boolean;
     project(input: unknown[]): unknown[];
     recover(input: unknown, error: unknown): Promise<unknown>;

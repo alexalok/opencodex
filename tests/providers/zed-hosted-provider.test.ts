@@ -9,7 +9,7 @@ import { constants, createHash, createPublicKey, publicEncrypt } from "node:cryp
 import { createZedAdapter, zedEventStream, type ZedProvider } from "../../src/adapters/zed";
 import { translateZedOpenAiStream } from "../../src/adapters/zed-openai-stream";
 import { createTranslatorBudget } from "../../src/lib/translator-budget";
-import { releaseCompactionCiphertextLease } from "../../src/responses/compaction";
+import { COMPACTION_HANDOFF, encodeCompactionSummary, releaseCompactionCiphertextLease } from "../../src/responses/compaction";
 import { setIcaclsRunnerForTests, resetHardenedStateForTests } from "../../src/lib/windows-secret-acl";
 import { getValidAccessTokenSnapshot } from "../../src/oauth";
 import { saveCredential } from "../../src/oauth/store";
@@ -417,6 +417,27 @@ describe("Zed OpenAI tool relay", () => {
       return response;
     }) as typeof globalThis.fetch;
   }
+
+  test("Zed forwards the summary through its Responses delegate without serializing handoff state", async () => {
+    catalogFetch();
+    const item = { type: "compaction", encrypted_content: "opaque-checkpoint" };
+    const parsed = parseRequest({ model: "gpt-6.1-sol", stream: true, input: [item] });
+    parsed._zedAuthContext = { userId: "user-1" };
+    const handoff = {
+      native: false,
+      project: () => [{ ...item, encrypted_content: encodeCompactionSummary("Paint the door.") }],
+      recover: async () => undefined,
+      capture: () => {},
+    };
+    const before = JSON.stringify(parsed);
+    parsed[COMPACTION_HANDOFF] = handoff;
+    expect(structuredClone(parsed)[COMPACTION_HANDOFF]).toBeUndefined();
+    expect(JSON.stringify(parsed)).toBe(before);
+    const { body } = await withTestTranslatorBudget(createZedAdapter(provider)).buildRequest(parsed);
+    expect(body).toContain("Paint the door.");
+    expect(body).not.toContain(item.encrypted_content);
+    expect(JSON.stringify(parsed._rawBody)).toContain(item.encrypted_content);
+  });
 
   test("promotes the current turn's additional_tools and drops replayed wrappers", async () => {
     catalogFetch();

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { saveCodexAccountCredential } from "../../src/codex/account-store";
+import { bindCodexAccountEgressConfig, unbindCodexAccountEgressConfig } from "../../src/codex/account-egress-runtime";
+import { resetCodexModelEntitlementCacheForTests } from "../../src/codex/model-entitlements";
 import { clearAccountQuota, updateAccountQuota } from "../../src/codex/auth-api";
 import { clearPoolRotationState } from "../../src/codex/pool-rotation";
 import { clearCodexUpstreamHealth, clearThreadAccountMap } from "../../src/codex/routing";
@@ -135,6 +137,50 @@ for (const shape of ["http", "nested", "stream", "stream-index", "v2"] as const)
   expect(retry.split("Opus painted it.")).toHaveLength(2);
   expect(retry.split(later.content)).toHaveLength(2);
   expect(readHandoff(key)).toEqual({ source, text: summary });
+});
+
+test("Daybreak keeps native replay across a model switch and substitutes the summary only on rejection", async () => {
+  seed();
+  const alias = "gpt-daybreak-blue-latest", concrete = "gpt-6-sol";
+  const sent: Record<string, unknown>[] = [];
+  bindCodexAccountEgressConfig(config);
+  resetCodexModelEntitlementCacheForTests();
+  installCompactionHttpMock(config, (async (url, init) => {
+    if (new URL(url instanceof Request ? url.url : url).pathname.endsWith("/models")) {
+      return Response.json({ models: [alias, concrete].map(slug => ({
+        slug, supported_in_api: true, visibility: "list", available_access_programs: { cyber: ["daybreak_blue"] },
+      })) });
+    }
+    sent.push(JSON.parse(String(init?.body)));
+    return sent.length === 2 ? Response.json({ error: incompatible }, { status: 400 }) : success();
+  }) as typeof fetch);
+  try {
+    expect(await send(source.model, [later])).toContain("response.completed");
+    expect(await send(alias)).toContain("response.completed");
+    expect(sent.map(r => r.model)).toEqual([source.model, concrete, concrete]);
+    for (const request of sent.slice(1)) expect(request.access_programs).toEqual({ cyber: "daybreak_blue" });
+    expect(JSON.stringify(sent[1])).toContain(checkpoint.encrypted_content);
+    expect(JSON.stringify(sent[1])).not.toContain(summary);
+    const retry = JSON.stringify(sent[2]);
+    expect(retry).not.toContain(checkpoint.encrypted_content);
+    expect(retry.split(summary)).toHaveLength(2);
+    expect(retry.split(later.content)).toHaveLength(2);
+    expect(JSON.stringify(sent)).not.toContain(OPAQUE_COMPACTION_NOTE);
+  } finally {
+    resetCodexModelEntitlementCacheForTests();
+    unbindCodexAccountEgressConfig(config);
+  }
+});
+
+test("Azure raising the output floor keeps the projected summary", async () => {
+  seed();
+  config.providers.relay = { ...config.providers.relay!, adapter: "azure-openai", minMaxOutputTokens: 64 };
+  const sent = intercept();
+  await send("relay/gpt-5.5", input, { max_output_tokens: 4 });
+  expect(sent).toHaveLength(1);
+  expect(sent[0]!.max_output_tokens).toBe(64);
+  expect(JSON.stringify(sent)).toContain(summary);
+  expect(JSON.stringify(sent)).not.toContain(checkpoint.encrypted_content);
 });
 
 test("different Responses backend gets only text even with the same model name", async () => {

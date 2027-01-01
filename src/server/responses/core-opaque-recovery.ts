@@ -1,3 +1,4 @@
+import { COMPACTION_HANDOFF } from "../../responses/compaction";
 import { ENCRYPTED_FUNCTION_OUTPUT_REJECTION, upstreamErrorMessageFromPayload } from "../../lib/errors";
 import { readBoundedResponseBody } from "../../lib/bounded-body";
 import { isHardPolicyOrOriginRefusal } from "../../lib/hard-refusal";
@@ -338,7 +339,7 @@ export function retainedReasoningStreamCandidate(parsed: OcxParsedRequest, outbo
   // A restored thread has no process-local serving record. Inspect its actual outbound
   // opaque state too; only an explicit zero-output rejection can authorize the rebuild.
   if (parsed._stripReasoningEncryptedContent === true) {
-    return !!parsed._compactionHandoff?.native && !!outboundResponsesInput(outboundBody)?.some(isNativeCheckpoint);
+    return hasNativeCompactionHandoff(parsed) && !!outboundResponsesInput(outboundBody)?.some(isNativeCheckpoint);
   }
   return outboundResponsesBodyCarriesOpaqueBlob(outboundBody);
 }
@@ -359,7 +360,7 @@ export function retainedReasoningStreamRejection(
   if (type !== "error" && type !== "response.failed") return false;
   const envelope = type === "error" ? payload : { error: response?.error };
   if (!isSelfIdentifiedOpaqueBlobRejection(JSON.stringify(envelope))
-    && !(parsed._compactionHandoff?.native && rejectedCheckpoint(outboundResponsesInput(outboundBody), envelope))) return false;
+    && !(hasNativeCompactionHandoff(parsed) && rejectedCheckpoint(outboundResponsesInput(outboundBody), envelope))) return false;
   preflightLog.terminalHttpStatus = 400;
   return true;
 }
@@ -556,6 +557,10 @@ export function resetStreamedOpaqueBlobLogContext(logCtx: RequestLogContext): vo
 }
 
 
+export function hasNativeCompactionHandoff(parsed: OcxParsedRequest): boolean {
+  return parsed[COMPACTION_HANDOFF]?.native === true;
+}
+
 export type OpaqueBlobRecoveryGuard = {
   attempted: boolean;
   /** Stream projection can discard the item index or nested upstream code. */
@@ -609,7 +614,7 @@ export async function attemptOpaqueBlobRecovery<Failure = Response>(
     args.signal,
   );
   if (errorBody === undefined || args.signal.aborted) return { kind: "skipped" };
-  const handoff = args.parsed._compactionHandoff;
+  const handoff = args.parsed[COMPACTION_HANDOFF];
   const recoveredCheckpoint = handoff?.native && (args.response.status === 400 || args.response.status === 422)
     && await handoff.recover(outboundResponsesInput(args.outboundBody), args.guard.earlyRejection ?? errorBody);
   // A generic invalid_encrypted_content cannot name a checkpoint. With no other

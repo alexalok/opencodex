@@ -35,6 +35,9 @@ export function releaseCompactionCiphertextLease(event: object, budget: Translat
   budget.releaseRetained(lease.bytes, { kind: "retained_collectors" });
 }
 
+/** Adapter spreads must keep the projection, while JSON and structured clones must omit its closures. */
+export const COMPACTION_HANDOFF = Symbol("ocx.compactionHandoff");
+
 export const OCX_COMPACTION_PREFIX = "ocx1:";
 
 export const OCX_NATIVE_REPLAY_RECOVERY_NOTE =

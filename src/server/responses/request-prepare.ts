@@ -1344,7 +1344,7 @@ export async function prepareResponsesRequest(
       if (!unreadableEncryptedAgentTask) {
         try {
           const reparsed = parseRequest(body);
-          const kept: Array<keyof OcxParsedRequest> = [
+          const kept = [
             "_plaintextV2Decision",
             "_plaintextV2EverPrepared",
             "_previousResponseInputExpanded",
@@ -1363,7 +1363,7 @@ export async function prepareResponsesRequest(
             "_cursorIsolateConversation",
             "_codexNewHistory",
             "_proxyOwnedSystemPrompt",
-          ];
+          ] as const satisfies readonly (keyof OcxParsedRequest)[];
           for (const key of kept) {
             if (parsed[key] !== undefined) {
               (reparsed as unknown as Record<string, unknown>)[key] = parsed[key];

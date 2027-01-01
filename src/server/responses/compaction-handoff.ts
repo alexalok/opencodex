@@ -1,7 +1,7 @@
 import { MAIN_CODEX_ACCOUNT_ID } from "../../codex/account-id";
 import type { CodexAuthContext } from "../../codex/auth-context";
 import { isCanonicalOpenAiForwardProvider } from "../../providers/openai-tiers";
-import { CHECKPOINT_CONTINUATION_NOTE, encodeCompactionSummary, OPAQUE_COMPACTION_NOTE } from "../../responses/compaction";
+import { CHECKPOINT_CONTINUATION_NOTE, COMPACTION_HANDOFF, encodeCompactionSummary, OPAQUE_COMPACTION_NOTE } from "../../responses/compaction";
 import { parseRequest } from "../../responses/parser";
 import type { RouteResult } from "../../router";
 import type { OcxConfig, OcxParsedRequest } from "../../types";
@@ -153,8 +153,7 @@ export async function prepareResponsesHandoff(
   // A routing override can require portable output even when the chosen summarizer
   // is ChatGPT itself. The output format does not change what that backend can read.
   const native = isCanonicalOpenAiForwardProvider(route.provider);
-  // Keep closures out of adapters' structured clones.
-  Object.defineProperty(parsed, "_compactionHandoff", { value: { native, ...handoff }, configurable: true });
+  parsed[COMPACTION_HANDOFF] = { native, ...handoff };
   const raw = parsed._rawBody;
   if (native || !isRecord(raw) || !Array.isArray(raw.input)) return false;
   const input = await handoff.prepare(raw.input, false);
@@ -176,7 +175,7 @@ export async function prepareResponsesHandoff(
 export function nativeHandoffObserver(
   parsed: OcxParsedRequest, providerName: string, auth: () => CodexAuthContext,
 ) {
-  const handoff = parsed._compactionHandoff;
+  const handoff = parsed[COMPACTION_HANDOFF];
   if (!handoff?.native) return;
   let candidate: unknown;
   let model = parsed.modelId;

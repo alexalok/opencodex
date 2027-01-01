@@ -167,7 +167,7 @@ import {
 } from "../../oauth/generic-account-failover";
 import { ACCOUNT_GATED_NATIVE_OPENAI_MODELS } from "../../codex/catalog/native-models";
 import {
-  attemptOpaqueBlobRecovery,
+  attemptOpaqueBlobRecovery, hasNativeCompactionHandoff,
   isEncryptedFunctionOutputRejection, retainedReasoningStreamCandidate, retainedReasoningStreamRejection,
   outboundResponsesBodyCarriesEncryptedFunctionOutput,
   resetStreamedOpaqueBlobLogContext,
@@ -1743,7 +1743,7 @@ export async function preparePassthroughExchange(
           // exact identity so the projected 502 can enter the existing single-shot recovery.
           if (decryptRejection) preflightLog.upstreamError = ENCRYPTED_FUNCTION_OUTPUT_REJECTION;
           const rejected = !sendBudgetState.ambiguousResendSpent && retainedReasoningStreamRejection(payload, parsed, request.body, preflightLog);
-          if (rejected && !decryptRejection && parsed._compactionHandoff?.native) opaqueBlobRecoveryGuard.earlyRejection = payload;
+          if (rejected && !decryptRejection && hasNativeCompactionHandoff(parsed)) opaqueBlobRecoveryGuard.earlyRejection = payload;
           return decryptRejection || rejected;
         }, {
           allowMissingContentType: !recoveryContentType && upstreamRequestsStream,

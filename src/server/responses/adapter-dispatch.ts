@@ -98,7 +98,7 @@ import {
   rotateAntigravityAccountOnUpstreamFault,
 } from "../../oauth/generic-account-failover";
 import {
-  attemptOpaqueBlobRecovery, preflightPortableCheckpoint,
+  attemptOpaqueBlobRecovery, hasNativeCompactionHandoff, preflightPortableCheckpoint,
   consoleGoUploadRejectionBody,
   CONSOLE_GO_UPLOAD_RETRY_DELAY_MS,
   refusedReasoningEffortDowngrade,
@@ -894,7 +894,7 @@ export async function prepareAdapterExchange(
       invalidateSameTargetRequest();
       return rebuildAndRefetch("opaque-blob-rejection");
     };
-    if (parsed._portableCompaction && parsed._compactionHandoff?.native && !sendBudgetExhausted()) {
+    if (parsed._portableCompaction && hasNativeCompactionHandoff(parsed) && !sendBudgetExhausted()) {
       upstreamResponse = await preflightPortableCheckpoint(upstreamResponse, transportState.sameTargetRequest?.body, opaqueBlobRecoveryGuard, upstream.signal);
     }
   if (!upstreamResponse.ok) {

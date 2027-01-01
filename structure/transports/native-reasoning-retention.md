@@ -36,6 +36,7 @@ Only reasoning `encrypted_content` is covered. By default on ordinary Responses 
 ## Compaction handoff
 
 With `compactionHandoff: true`, `src/server/responses/core-pipeline.ts` prepares the current checkpoint after routing.
+The parsed request carries the projection under the `COMPACTION_HANDOFF` symbol from `src/responses/compaction.ts`. Shallow copies for Daybreak Blue, Azure output floors and Zed delegation retain it. JSON serialization and structured cloning omit it.
 `src/adapters/openai-responses/passthrough.ts` sends native items to canonical ChatGPT first, regardless of account, model, compatibility tag or cached copy.
 Other destinations get a portable projection. The projection never changes the raw continuation history. A translated request uses the parser's normal checkpoint framing.
 When the summary replaces a short note, the proxy checks the expanded input against the target's limit before dispatch. A combo can skip a target that is too small. Compaction requests keep their admission exemption.
