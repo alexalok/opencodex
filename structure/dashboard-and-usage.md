@@ -389,8 +389,8 @@ denominator. The only account-specific metric label is the bounded Kiro opaque d
 For diagnosing upstream-shape / usage-extraction issues run `ocx debug usage on` (or set
 `OPENCODEX_USAGE_DEBUG=1` before start). The proxy then writes a rolling debug record per finalized
 request to `~/.opencodex/usage-debug.jsonl` (mode `0o600`, auto-trimmed to the most-recent 100 lines
-once it exceeds 200) with the upstream content-type, body kind (`sse / json / other / none`), a 2KB
-body sample, and the extracted usage. Off by default; the hot path is guarded so production stays untouched.
+once it exceeds 200) with the upstream content type, body kind (`sse / json / other / none`), a 2 KB sample and extracted usage. Sampling is off by default.
+When Responses or native compact substitutes a readable handoff, `src/server/request-log.ts` clears earlier samples, leaves the body sample empty and omits free-form upstream error text from the final row. Classification still uses the original response.
 
 For content-free cache-read diagnostics, `OPENCODEX_CACHE_DEBUG=1` enables `src/usage/cache-diagnostic.ts`; otherwise hooks return before body/header inspection, hashing or file access. Its live `enabled()` hook remains registered. Every observed on/off transition (the gate is evaluated on each diagnostic call, so an idle process keeps its history until the next call) starts a new retention epoch: continuation history and pending drafts are cleared, and a draft from an earlier epoch is neither compared nor written (`tests/usage/cache-diagnostic.test.ts`).
 It writes one finalized request to `~/.opencodex/cache-debug.jsonl` (mode `0o600`, 200-to-100 rolling lines), preserving raw cache-counter evidence.

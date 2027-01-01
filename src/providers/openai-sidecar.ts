@@ -42,8 +42,8 @@ export interface ResolvedOpenAiForwardSidecar extends OpenAiForwardSidecarCandid
 
 /**
  * Server-resolved exact account selection for a ChatGPT sidecar call.
- * `accountId` must come from a validated account-qualified route; request headers
- * are never trusted as account ids. `modelId` is the sidecar's actual upstream
+ * `accountId` comes from a validated account-qualified route or a recorded
+ * managed checkpoint issuer. Request headers are never trusted as account ids. `modelId` is the sidecar's actual upstream
  * model so cooldown admission and outcome recording use the correct quota scope.
  */
 export interface ExactOpenAiSidecarAccount {
@@ -165,13 +165,17 @@ export async function resolveFirstUsableOpenAiSidecar(
   config: OcxConfig,
   options: {
     exactAccount?: ExactOpenAiSidecarAccount;
+    /** Select one Pool alternate for a quota-limited managed sidecar. */
+    alternateFor?: ExactOpenAiSidecarAccount;
     admission?: Pick<DataPlaneAdmission, "source">;
     codexAuthPolicy?: CodexAuthPolicyConfig;
     beginCodexAccountSelection?: () => CodexAccountSelectionAdmission | undefined;
     signal?: AbortSignal;
   } = {},
 ): Promise<ResolvedOpenAiForwardSidecar | undefined> {
-  const { exactAccount } = options;
+  const { exactAccount, alternateFor } = options;
+  if (exactAccount && alternateFor) return;
+  const selection = exactAccount ?? alternateFor;
   const policy = options.codexAuthPolicy ?? config;
   let callerBearerMayBeForwarded = true;
   try {
@@ -181,14 +185,14 @@ export async function resolveFirstUsableOpenAiSidecar(
     callerBearerMayBeForwarded = false;
   }
   for (const candidate of candidates) {
-    if (exactAccount) {
-      // An account-qualified model is an explicit user choice. Resolve the stored
-      // credential directly even when the provider is globally Direct, and never
-      // consult Pool active state, affinity, probes, or alternates.
+    if (selection) {
+      // Explicit account selectors may name a stored credential even in Direct mode.
+      // Only a managed Pool helper can ask the normal selector for an alternate.
+      if (alternateFor && candidate.accountMode !== "pool") continue;
       const authContext = await resolveCodexAuthContext(incomingHeaders, config, "pool", {
         codexAuthPolicy: policy,
-        accountId: exactAccount.accountId,
-        modelId: exactAccount.modelId,
+        ...(alternateFor ? { excludeAccountId: alternateFor.accountId } : { accountId: selection.accountId }),
+        modelId: selection.modelId,
         admission: options.admission,
         beginCodexAccountSelection: options.beginCodexAccountSelection,
         signal: options.signal,
@@ -196,14 +200,15 @@ export async function resolveFirstUsableOpenAiSidecar(
       let selectedHeaders: Headers;
       try {
         options.signal?.throwIfAborted();
-        selectedHeaders = headersForCodexAuthContext(incomingHeaders, authContext, policy, exactAccount.modelId, options.admission);
+        selectedHeaders = headersForCodexAuthContext(incomingHeaders, authContext, policy, selection.modelId, options.admission);
       } catch (error) {
         releaseCodexAuthContextProbeLease(authContext);
         throw error;
       }
       if ((authContext.kind !== "pool" && authContext.kind !== "main-pool")
+        || authContext.accountId === alternateFor?.accountId
         || !isCodexAuthContextUsable(authContext, config)) {
-        // Exact selection is fail-closed. A generation/runtime-state race must not fall through
+        // Managed selection is fail-closed. A generation/runtime-state race must not fall through
         // to the caller-bearer error or let a later candidate select another account.
         releaseCodexAuthContextProbeLease(authContext);
         throw new CodexPoolAuthenticationError("Selected Codex account is unavailable");
@@ -219,8 +224,8 @@ export async function resolveFirstUsableOpenAiSidecar(
           authContext.accountId,
           outcome,
           {
-            modelId: exactAccount.modelId,
-            fixedAccount: true,
+            modelId: selection.modelId,
+            fixedAccount: !!exactAccount,
             probeLeaseId: authContext.probeLeaseId,
             probeQuotaScope: authContext.probeQuotaScope,
             writerGeneration: authContext.writerGeneration,

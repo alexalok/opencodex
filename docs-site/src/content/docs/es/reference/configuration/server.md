@@ -49,6 +49,7 @@ La configuración del servidor controla la forma en que el proxy local escucha, 
 | `codexAccountPickerEnabled?` | `boolean` | Sin configurar | Controla si se anuncian las filas generadas del catálogo con cuenta específica (`<selector>/<model>`). Al habilitarlo, completa un `codexAccountNamespaces` ausente o vacío con los selectores predeterminados; `false` oculta esas filas sin eliminar los enlaces exactos de enrutamiento. Si se omite, un mapa de selectores manual no vacío sigue activo. La fila Luna Reserve también requiere una cuenta específica: solo se escribe cuando un selector apunta a la cuenta principal de Codex. Si se omite, la sincronización registra el motivo y la acción necesaria para recuperarla. |
 | `codexAccountNamespaces?` | `Record<string, string>` | Sin configurar | Mapa de selectores públicos a cuentas de Codex. El inicio de sesión principal usa el marcador de configuración `@main`; las cuentas añadidas usan su ID. Normalmente se genera al habilitar `codexAccountPickerEnabled`. Un mapa vacío significa que no hay filas con cuenta específica, incluida Luna Reserve. |
 | `codexClientCompaction?` | `boolean` | `false` | Activa explícitamente la compactación del cliente Codex en loopback autenticado. Usa el proveedor dedicado `opencodex` con `requires_openai_auth = true`, evitando que las nuevas compactaciones enrutadas almacenen estado `ocx1:` de OpenCodeX. Si también está habilitado, `codexDesktopAuthless` tiene prioridad y conserva `requires_openai_auth = false`. El enrutamiento V2 de subagentes no cambia. `ocx system settings --client-compaction on`. Véase [Integración con Codex](/es/guides/codex-integration/#client-side-compaction-opt-in). |
+| `compactionHandoff?` | `boolean` | `false` | Reutiliza un punto de control nativo de ChatGPT al cambiar de proveedor. Consulta [Transferencia del resumen](#compaction-handoff) para conocer el consumo de cuota y el almacenamiento local. |
 | `codexProviderDisplayName?` | `string` | `"OpenCodex Proxy"` | Nombre visible del proveedor `opencodex` inyectado en Codex, escrito en el campo `name` de `config.toml` y del perfil de referencia. Solo cambia la presentación: el enrutamiento utiliza el ID `opencodex`, por lo que renombrarlo no mueve `model_provider = "opencodex"` ni la cabecera `[model_providers.opencodex]`, y conserva los hilos asociados a ese ID. Codex exige un nombre; use una etiqueta neutra si lo prefiere. Un valor vacío, de más de 128 caracteres o con caracteres de control se ignora y se sustituye por el predeterminado. |
 | `codexMainAccountHardLock?` | `boolean` | `true` | Bloquea nuevas solicitudes que coincidan con la identidad de la cuenta principal cuando se alcance el umbral de su ventana. Solo `false` explícito lo desactiva. Véase [Protección de la cuenta principal](/es/reference/cli/providers-accounts/#main-account-quota-protection). |
 | `codexMainAccountHardLockThresholds?` | `{ short?: number; long?: number }` | `{ short: 98, long: 98 }` | Umbrales independientes para las ventanas de 5 h y semanal/mensual; cualquiera de las dos ventanas en su umbral bloquea por sí sola, y una ventana cuyo propio reinicio ya pasó deja de bloquear hasta una nueva lectura de uso. Enteros entre 80 y 100, con `short <= long`. Los valores persistidos no válidos vuelven a los predeterminados y se informan en los diagnósticos de inicio y en `GET /api/settings` (`mainAccountHardLock.configIssues`); la API rechaza las escrituras inválidas antes de modificar la configuración. |
@@ -85,7 +86,7 @@ Este ejemplo conserva el razonamiento `encrypted_content` al cambiar a un modelo
 
 La retención permite que OpenCodex reenvíe el texto cifrado del razonamiento recibido. Que el proveedor lo acepte y reutilice depende del destino. Un rechazo de descifrado detectado activa la recuperación existente con limpieza limitada, y el registro de ese rechazo tiene prioridad sobre ambas opciones. Las referencias de respuestas y conversaciones, los ID de razonamiento ajeno, las restricciones de cuenta de los archivos subidos y el aislamiento de la caché siguen sus propias reglas de propiedad.
 
-Los elementos de compactación nativa siguen una regla aparte en los turnos ordinarios de Responses. Si OpenCodex detecta un cambio de modelo, proveedor, destino, adaptador o credencial de servicio en la misma conversación de reproducción, sustituye el elemento de compactación opaco por una nota que indica que el resumen anterior no está disponible. Esto incluye un cambio solo de modelo en el mismo destino de ChatGPT y con la misma credencial, aunque `modelSwitch` esté activado. Cuando la identidad coincide o no se puede resolver la identidad de servicio anterior, OpenCodex reenvía los elementos de compactación opacos solo a destinos cuyas capacidades permiten reproducir la compactación nativa, y solo si no se aplica ninguna otra limpieza de toda la solicitud. Un rechazo de descifrado recordado y su reintento de recuperación, una limpieza por cambio de cuenta que elimina el estado de continuación, y un respaldo de compactación o de bloqueo estricto hacia un destino fuera del dominio de credenciales provocan la misma sustitución. Si el elemento se reenvía, el destino determina qué puede leer de él.
+De forma predeterminada, la compactación nativa sigue una regla independiente en los turnos ordinarios de Responses. Si OpenCodex detecta un cambio de modelo, proveedor, destino, adaptador o credencial, sustituye el punto de control opaco por una nota que indica que el resumen no está disponible. Esto incluye cambiar solo de modelo en ChatGPT incluso con `modelSwitch` activado. Si la identidad coincide o se desconoce, el reenvío depende de las capacidades del destino y de las reglas habituales de limpieza tras el rechazo de datos cifrados, los cambios de cuenta y el uso de rutas alternativas. La [transferencia del resumen](#compaction-handoff) cambia el reenvío del punto de control independientemente de la retención del razonamiento.
 
 Utilice `GET /api/native-reasoning-retention` para leer los booleanos efectivos y `PUT` con un objeto booleano parcial para modificarlos. `PUT` con JSON `null` restaura ambos valores predeterminados. Los campos no válidos y las claves desconocidas se rechazan; un bloque mal formado en el archivo desactiva la retención y genera una advertencia. Los cambios desde el panel o la API se aplican a las solicitudes posteriores. Los cambios locales con `ocx config set/unset` requieren reiniciar el proxy.
 
@@ -613,6 +614,40 @@ Auto auth selecciona la suscripción cuando se encuentra la autenticación Claud
 En los proveedores que requieren traducción y en las pasarelas Responses enrutadas, OpenCodex marca como contexto histórico las solicitudes de usuario de texto plano anteriores al último punto de control legible de Codex. También marca las tareas externas que el cliente reproduce antes de ese punto como entradas independientes. Las tareas que el resumen da por terminadas no deben repetirse. Los detalles siguen disponibles para el trabajo pendiente dentro de su autorización vigente. Las entradas posteriores del usuario tienen prioridad, incluidas las pausas, cancelaciones y modificaciones del alcance. El punto de control no concede nuevos permisos.
 
 Este comportamiento está habilitado de forma predeterminada. Se conservan el texto original, los bloques de contenido y el historial canónico del hilo. El reenvío nativo a OpenAI Responses, los envoltorios de contexto, las imágenes y archivos, los mensajes del asistente y los resultados vinculados a una llamada de herramienta conservan su tratamiento habitual. La marca se aplica a los puntos de control portátiles legibles y a los de texto plano que comienzan con el prefijo de resumen de Codex. Los puntos de control que OpenCodex decodifica conservan sus instrucciones de continuación. El modelo recibe la marca como parte del prompt y su comportamiento puede variar. [Detalles del tratamiento de las solicitudes de resumen](/reference/configuration/server/#retained-requests-after-compaction).
+
+<a id="compaction-handoff"></a>
+
+## Transferencia del resumen
+
+Para conservar el contexto al cambiar de proveedor después de que ChatGPT compacte una conversación,
+configura `compactionHandoff` en el nivel superior de `config.json`. El valor predeterminado es `false`.
+
+```json
+{
+  "compactionHandoff": true
+}
+```
+
+OpenCodex primero intenta usar el punto de control cifrado original en el mismo servicio de ChatGPT,
+incluso si cambias de modelo o cuenta. Si usas otro servicio o ChatGPT rechaza explícitamente ese
+punto de control, OpenCodex lo sustituye por un resumen legible en la solicitud saliente. El reintento
+requiere presupuesto de envíos disponible y se realiza antes de que el cliente reciba una respuesta.
+
+Por ejemplo, cada solicitud a Claude incluye una copia del resumen seguida de los turnos posteriores.
+Al volver a ChatGPT se reutiliza el punto de control original junto con esos turnos, incluidas las
+respuestas de Claude. Si Claude ya ha compactado la conversación, Codex proporciona el historial
+más reciente. El proxy conserva intacta la transcripción.
+
+Generar un resumen requiere un grupo de cuentas de ChatGPT administrado por OpenCodex y consume cuota.
+OpenCodex envía el punto de control al modelo de origen y puede usar otra cuenta apta si la primera
+agota su cuota. Si se desconoce el origen o falla la recuperación, el modelo recibe la nota habitual de
+resumen no disponible. La conversación debe caber en la ventana de contexto del modelo de destino.
+
+**El proveedor de destino puede leer el resumen.** OpenCodex guarda los metadatos de origen
+y el texto sin cifrar que genera en el archivo local privado `$OPENCODEX_HOME/compaction-handoffs.sqlite`.
+Cada cliente autenticado tiene su propio espacio de caché. Los clientes locales sin clave comparten
+uno. La caché admite hasta 512 entradas de hasta 128 KiB de texto cada una. Las entradas caducan
+tras 30 días sin acceso.
 
 <a id="compaction-routing"></a>
 

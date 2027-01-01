@@ -161,6 +161,13 @@ export interface OcxParsedRequest {
   _stripReasoningEncryptedContent?: boolean;
   /** Native compaction remains nonportable even when reasoning-only retention is enabled. */
   _stripNativeCompactionEncryptedContent?: boolean;
+  /** Server-owned outgoing projection. The raw transcript always retains the original item. */
+  _compactionHandoff?: {
+    native: boolean;
+    project(input: unknown[]): unknown[];
+    recover(input: unknown, error: unknown): Promise<unknown>;
+    capture(output: unknown, source: { accountId: string; model: string; providerName: string }): void;
+  };
   /** Retention kept reasoning ciphertext across a model/account change; arms streamed rejection recovery. */
   _nativeReasoningRetainedAcrossRoute?: boolean;
   /**

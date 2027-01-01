@@ -94,9 +94,41 @@ export function responsesHasCapturedSpendCeiling(
   });
 }
 
+export function createResponsesSidecarSend(sendBudget: TransientSendBudget, workflowRootId?: string): AuxiliaryModelSend {
+  const physicalWorkflowAccounting = hasWorkflowSendObserver(sendBudget);
+  // A helper owns a fresh booking, never a routed leg's permit or target-local retry counter.
+  return async (target, dispatch) => {
+    if (!isRequestExecutionBudget(sendBudget)) {
+      if (!reserveWorkflowSend(workflowRootId, currentWorkflowBudgetPolicy())) throw new SendBudgetExhaustedError();
+      sendBudget.used++;
+      return dispatch();
+    }
+    const decision = sendBudget.reserveDispatch({
+      sendClass: "auxiliary", targetKey: target.targetKey,
+      spendScopes: { poolId: target.poolId, identityId: target.identityId ?? "" },
+      spendEstimate: target.estimate,
+    });
+    if (!decision.allowed) throw new SendBudgetExhaustedError();
+    const permit = decision.permit;
+    const run = () => {
+      const policy = currentWorkflowBudgetPolicy();
+      // No await separates this precheck, synchronous permit admission and the root claim.
+      // Refuse before use() so the finally path can return an unused reservation.
+      if (!physicalWorkflowAccounting && workflowSendCeilingReached(workflowRootId, policy)) throw new SendBudgetExhaustedError();
+      if (!permit.use()) throw new SendBudgetExhaustedError();
+      if (!physicalWorkflowAccounting && !reserveWorkflowSend(workflowRootId, policy)) throw new SendBudgetExhaustedError();
+      // A helper inference is not this turn's content: its refusals never seal the turn.
+      return runOutsideTurnReplay(dispatch);
+    };
+    try { return await (permit.execute ? permit.execute(run) : run()); }
+    finally { permit.release(); }
+  };
+}
+
 /** Owns the shared request send counter and recovery permits. */
 export function createResponsesSendBudget(
   requestContext: Pick<ResponsesRequestContext, "options" | "req" | "logCtx">,
+  handoffSends = 0,
 ) {
   const { options, req, logCtx } = requestContext;
 
@@ -124,7 +156,7 @@ export function createResponsesSendBudget(
   // Count this owner's physical sends, not later bookings made by other shared-ledger owners.
   // Direct callers retain sends reported before this owner was constructed.
   let targetSendsUsed = initialPermit ? 0 : Math.max(0,
-    sendBudget.used - (options.compactionRecoveryPermit ? 1 : 0));
+    sendBudget.used - handoffSends - (options.compactionRecoveryPermit ? 1 : 0));
   /** Attribute reported physical sends to this owner; the prepaid booking is spent once reported. */
   const noteTargetSends = (charged: number): void => {
     targetSendsUsed += charged;
@@ -179,33 +211,7 @@ export function createResponsesSendBudget(
   // Capture at helper creation, before another leg can replace the pending handoff.
   const transientSendReporter = (permit = pendingHopPermit ?? inheritedPermit, receiptOwned = false) =>
     physicalSendReporter(permit, false, undefined, receiptOwned);
-  // A helper owns a fresh booking, never a routed leg's permit or target-local retry counter.
-  const dispatchSidecarSend: AuxiliaryModelSend = async (target, dispatch) => {
-    if (!isRequestExecutionBudget(sendBudget)) {
-      if (!reserveWorkflowSend(workflowRootId, currentWorkflowBudgetPolicy())) throw new SendBudgetExhaustedError();
-      sendBudget.used++;
-      return dispatch();
-    }
-    const decision = sendBudget.reserveDispatch({
-      sendClass: "auxiliary", targetKey: target.targetKey,
-      spendScopes: { poolId: target.poolId, identityId: target.identityId ?? "" },
-      spendEstimate: target.estimate,
-    });
-    if (!decision.allowed) throw new SendBudgetExhaustedError();
-    const permit = decision.permit;
-    const run = () => {
-      const policy = currentWorkflowBudgetPolicy();
-      // No await separates this precheck, synchronous permit admission and the root claim.
-      // Refuse before use() so the finally path can return an unused reservation.
-      if (!physicalWorkflowAccounting && workflowSendCeilingReached(workflowRootId, policy)) throw new SendBudgetExhaustedError();
-      if (!permit.use()) throw new SendBudgetExhaustedError();
-      if (!physicalWorkflowAccounting && !reserveWorkflowSend(workflowRootId, policy)) throw new SendBudgetExhaustedError();
-      // A helper inference is not this turn's content: its refusals never seal the turn.
-      return runOutsideTurnReplay(dispatch);
-    };
-    try { return await (permit.execute ? permit.execute(run) : run()); }
-    finally { permit.release(); }
-  };
+  const dispatchSidecarSend = createResponsesSidecarSend(sendBudget, workflowRootId);
   // Refused before any dispatch, and deliberately not by evicting the root's ledger entry:
   // dropping the record to make room would hand the fan-out a fresh allowance, which is the
   // laundering this ceiling exists to stop. The client is told the task needs a new grant
@@ -496,6 +502,8 @@ export function createResponsesSendBudget(
      * prepaid allowance and target-local count; shared admission keeps every booking spent.
      */
     get sendsUsed(): number { return sendBudget.used; },
+    /** The initial adapter retry limit excludes the source model's private handoff. */
+    get initialAdapterSendsUsed(): number { return sendBudget.used - handoffSends; },
     adapterSendBudget,
     compactHandoffSendCeiling,
     hasCapturedSpendCeiling,

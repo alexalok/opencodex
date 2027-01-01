@@ -184,6 +184,10 @@ export function createResponsesPassthroughAdapter(provider: OcxProviderConfig): 
       const unexpandedMiss = !!parsed.previousResponseId && parsed._previousResponseInputExpanded !== true;
       const replayPrefixLen = parsed._replayPrefixLen;
       let outBody = parsed._rawBody;
+      if (parsed._compactionHandoff && isPlainObject(outBody) && Array.isArray(outBody.input)) {
+        const input = parsed._compactionHandoff.project(outBody.input);
+        if (input !== outBody.input) outBody = { ...outBody, input };
+      }
       // Clone and tag before any input rewrite can remove, replace, or reorder replay items.
       if (
         typeof replayPrefixLen === "number"
@@ -431,8 +435,9 @@ export function createResponsesPassthroughAdapter(provider: OcxProviderConfig): 
         }
       }
       const threadServingIdentityChanged = parsed._stripReasoningEncryptedContent === true;
-      const stripNativeCompaction = parsed._stripNativeCompactionEncryptedContent === true
-        || threadServingIdentityChanged;
+      const nativeReplay = parsed._compactionHandoff?.native && isCanonicalOpenAiForwardProvider(provider);
+      const stripNativeCompaction = !nativeReplay
+        && (parsed._stripNativeCompactionEncryptedContent === true || threadServingIdentityChanged);
       // Providers with the strict plaintext tool-continuation contract cannot consume any
       // encrypted reasoning blob, including one whose provenance is unknown. Combo routing
       // separately refuses a proven cross-route replay when no plaintext exists; this final

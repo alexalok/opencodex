@@ -722,10 +722,11 @@ separately opted-in `allowDevinInvalidArgument` case covers only those remaining
 only on an identified compaction request. The emergency attempt shares the original request's
 send budget and never starts a second recovery attempt.
 
-Native encrypted compaction is outside this recovery path: its original error is retained.
-There is no automatic local truncation mode. A response being accepted is not proof that a
-long conversation retained its goals; verify the next turn on the original model before
-treating an emergency summary as a recovered task.
+`compactionRecovery` excludes native encrypted checkpoints. To carry a ChatGPT checkpoint
+to another provider, enable [`compactionHandoff`](/reference/configuration/server/#compaction-handoff).
+This can use ChatGPT quota and save a plaintext summary on disk. Both options leave the target
+model's context limit in place. Verify the next turn on the original model to confirm the
+conversation retained its goals.
 
 ### Authless Codex Desktop (opt-in)
 

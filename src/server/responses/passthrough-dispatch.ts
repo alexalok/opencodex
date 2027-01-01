@@ -144,6 +144,7 @@ import { captureAccountAutoPauseAttempt, wasAccountAutoPaused, wasPermanentAccou
 import { codexFailureWindowOutcomeMeta, recordCodexUpstreamOutcome } from "../../codex/routing";
 import { describeUpstreamConnectFailure } from "./upstream-error";
 import { createProviderOfflineResendWait } from "../../lib/offline-resend";
+import { nativeHandoffObserver } from "./compaction-handoff";
 import type { OpaqueBlobRecoveryGuard } from "./core-opaque-recovery";
 import {
   rateLimitRetryPolicyFor,
@@ -565,7 +566,9 @@ export async function preparePassthroughExchange(
     const inspectedTerminalStatus = createTerminalStatusTracker();
     const passiveQuotaObserved = hasPassiveAccountQuota(route.providerName)
       && route.provider.authMode === "oauth";
+    const handoff = nativeHandoffObserver(parsed, route.providerName, () => admissionState.authCtx);
     const noteInspectedPayload = (payload: unknown) => {
+      if (inspectedTerminal === null) handoff?.inspect(payload);
       // First terminal stays authoritative even in metadata-only inspection, which
       // intentionally continues parsing after a failed/incomplete terminal.
       const terminal = inspectedTerminalStatus(payload);
@@ -626,6 +629,7 @@ export async function preparePassthroughExchange(
       response: { id?: unknown; output?: unknown; status?: unknown; model?: unknown },
     ) => {
       if (inspectionSawUndeclaredTool) return;
+      if (inspectedTerminal === null || inspectedTerminal === "completed") handoff?.complete(response);
       const restored = restoreRoutedCustomCalls(
         restoreAuthorizedBareNamespaceToolCalls(
           restoreRoutedNamespaceCalls(
@@ -1738,7 +1742,9 @@ export async function preparePassthroughExchange(
           // intentionally understands only Responses error/message fields. Preserve only this
           // exact identity so the projected 502 can enter the existing single-shot recovery.
           if (decryptRejection) preflightLog.upstreamError = ENCRYPTED_FUNCTION_OUTPUT_REJECTION;
-          return decryptRejection || (!sendBudgetState.ambiguousResendSpent && retainedReasoningStreamRejection(payload, parsed, request.body, preflightLog));
+          const rejected = !sendBudgetState.ambiguousResendSpent && retainedReasoningStreamRejection(payload, parsed, request.body, preflightLog);
+          if (rejected && !decryptRejection && parsed._compactionHandoff?.native) opaqueBlobRecoveryGuard.earlyRejection = payload;
+          return decryptRejection || rejected;
         }, {
           allowMissingContentType: !recoveryContentType && upstreamRequestsStream,
           replayReadErrors: true,

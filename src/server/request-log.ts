@@ -85,13 +85,7 @@ import type { RequestExecutionBudget } from "../lib/request-execution-budget";
 import type { WorkflowSpendDenialDetail } from "../lib/workflow-budget";
 import { attributeFinalRequest, attributePhysicalAttempt, attributeSealedAttempt } from "./request-log-failure-attribution";
 import { debugAttemptDeliverySummary } from "../lib/debug";
-import {
-  appendUsageDebug,
-  isUsageDebugEnabled,
-  truncateForDebug,
-  USAGE_DEBUG_BODY_SAMPLE_BYTES,
-  type UsageDebugBodyKind,
-} from "../usage/debug";
+import { appendUsageDebug, isUsageDebugEnabled, truncateForDebug, USAGE_DEBUG_BODY_SAMPLE_BYTES, type UsageDebugBodyKind } from "../usage/debug";
 import { MAX_LOG_SIZE } from "./request-log-filter";
 export { filterRequestLogs, filteredRequestLogCount, queryRequestLogs } from "./request-log-filter";
 import { enforceAppOwnedMemoryBudget, type RetainedStoreSnapshot } from "../lib/app-owned-memory";
@@ -251,6 +245,7 @@ export interface RequestLogContext extends DaybreakProgramFields, UpstreamErrorD
   activeTierMetadata?: AdapterTierMetadata;
   usageDebugBodyKind?: UsageDebugBodyKind;
   usageDebugBodySample?: string;
+  usageDebugBodySuppressed?: true;
   usageDebugContentType?: string;
   /** Route adapter type ("cursor"/"kiro"/"anthropic"/…): drives estimated-usage detection
    *  independent of the user-chosen provider NAME (devlog 130 B2). */
@@ -1158,6 +1153,11 @@ export function markLocalRequestLogRefusal(
   logCtx.terminalSource = "synthetic";
 }
 
+export function suppressUsageDebugBody(logCtx: RequestLogContext): void {
+  logCtx.usageDebugBodySuppressed = true;
+  delete logCtx.usageDebugBodySample;
+}
+
 export function inspectResponseLogJson(logCtx: RequestLogContext, text: string): void {
   try {
     applyResponseLogMetadata(logCtx, JSON.parse(text));
@@ -1168,7 +1168,7 @@ export function inspectResponseLogJson(logCtx: RequestLogContext, text: string):
   captureUpstreamError(logCtx, text);
   if (isUsageDebugEnabled() && logCtx.usageDebugBodyKind === undefined) {
     logCtx.usageDebugBodyKind = "json";
-    logCtx.usageDebugBodySample = truncateForDebug(text);
+    if (!logCtx.usageDebugBodySuppressed) logCtx.usageDebugBodySample = truncateForDebug(text);
   }
 }
 
@@ -1200,8 +1200,8 @@ export function inspectResponseLogSsePayloadParsed(
   if (debugEnabled) {
     if (!sseAlreadyMarked) {
       logCtx.usageDebugBodyKind = "sse";
-      logCtx.usageDebugBodySample = truncateForDebug(payload);
-    } else if (typeof logCtx.usageDebugBodySample === "string"
+      if (!logCtx.usageDebugBodySuppressed) logCtx.usageDebugBodySample = truncateForDebug(payload);
+    } else if (!logCtx.usageDebugBodySuppressed && typeof logCtx.usageDebugBodySample === "string"
       && logCtx.usageDebugBodySample.length < USAGE_DEBUG_BODY_SAMPLE_BYTES) {
       const combined = `${logCtx.usageDebugBodySample}\n${payload}`;
       logCtx.usageDebugBodySample = truncateForDebug(combined);
@@ -1692,7 +1692,7 @@ function writeFinalRequestLog(
     ...(errorCode ? { errorCode } : {}),
     ...(meta?.terminalStatus ? { terminalStatus: meta.terminalStatus } : {}),
     ...(closeReason ? { closeReason } : {}),
-    ...(logCtx.upstreamError && !upstreamErrorIsLocal(logCtx) ? { upstreamError: logCtx.upstreamError } : {}), ...(logCtx.failureDetail ? { failureDetail: logCtx.failureDetail } : {}),
+    ...(!logCtx.usageDebugBodySuppressed && logCtx.upstreamError && !upstreamErrorIsLocal(logCtx) ? { upstreamError: logCtx.upstreamError } : {}), ...(logCtx.failureDetail ? { failureDetail: logCtx.failureDetail } : {}),
     ...(logCtx.upstreamCondition && !upstreamErrorIsLocal(logCtx) ? { upstreamCondition: logCtx.upstreamCondition } : {}),
     // A local verdict's failed frame is proxy-authored; its code/type are not upstream diagnostics.
     ...(upstreamErrorIsLocal(logCtx) ? {} : upstreamDiagnosticLogFields(logCtx)), usageStatus,
@@ -1730,7 +1730,7 @@ function writeFinalRequestLog(
       upstreamContentType: logCtx.usageDebugContentType ?? null,
       upstreamStatus: effectiveStatus,
       bodyKind: logCtx.usageDebugBodyKind ?? "none",
-      bodySample: logCtx.usageDebugBodySample ?? "",
+      bodySample: logCtx.usageDebugBodySuppressed ? "" : logCtx.usageDebugBodySample ?? "",
       extractedUsage: loggedUsage ?? null,
     });
   }

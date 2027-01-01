@@ -1214,6 +1214,8 @@ export interface OcxConfig extends OcxLinkHomeConfig, CodexAccountLoginConfig {
    * built-in `openai` provider, so Codex does not select native remote compaction. Default off.
    */
   codexClientCompaction?: boolean;
+  /** Opt in to on-demand, caller-scoped readable copies of native ChatGPT checkpoints. */
+  compactionHandoff?: boolean;
   /**
    * Label Codex shows for the injected `opencodex` provider. Defaults to `OpenCodex Proxy`.
    *

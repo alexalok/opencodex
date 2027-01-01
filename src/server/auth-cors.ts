@@ -578,14 +578,13 @@ export function isResponsesSocketAdmissionCurrent(
   return (policy.apiKeys ?? []).some(key => key.id === admission.keyId && (matches(key.key) || matches(key.pendingRotation?.key)));
 }
 
-/**
- * Recheck a content-free loopback identity after its local-only header was discarded.
- * This only revokes retained replay identity; it never grants data-plane admission.
- */
-export function isContextPrincipalCurrent(principal: string | undefined, config: Pick<OcxConfig, "apiKeys">): boolean {
-  if (!principal) return false;
+/** Resolve a captured identity without exposing the matching credential to replay callers. */
+function currentContextCredential(principal: string | undefined, config: Pick<OcxConfig, "apiKeys">) {
+  if (!principal) return;
   const environment = configuredApiAuthToken(config);
-  if (environment && mintContextPrincipal("environment", "", environment) === principal) return true;
+  if (environment && mintContextPrincipal("environment", "", environment) === principal) {
+    return ["environment", "", environment];
+  }
   const matches = (keyId: string, secret: string): boolean => {
     if (!secret || mintContextPrincipal("configured", keyId, secret) !== principal) return false;
     // Preserve the resolver's precedence if an environment token or another key
@@ -593,11 +592,32 @@ export function isContextPrincipalCurrent(principal: string | undefined, config:
     return contextPrincipalIdOf(resolveDataPlaneAdmissionSecret(secret, config) ?? undefined) === principal;
   };
   for (const key of config.apiKeys ?? []) {
-    if (matches(key.id, key.key)) return true;
+    if (matches(key.id, key.key)) return ["configured", key.id, key.key];
     const pending = key.pendingRotation;
-    if (pending && Date.parse(pending.expiresAt) > Date.now() && matches(key.id, pending.key)) return true;
+    if (pending && Date.parse(pending.expiresAt) > Date.now() && matches(key.id, pending.key)) {
+      return ["configured", key.id, pending.key];
+    }
   }
-  return false;
+}
+
+/**
+ * Recheck a content-free loopback identity after its local-only header was discarded.
+ * This only revokes retained replay identity; it never grants data-plane admission.
+ */
+export function isContextPrincipalCurrent(principal: string | undefined, config: Pick<OcxConfig, "apiKeys">): boolean {
+  return currentContextCredential(principal, config) !== undefined;
+}
+
+/** Durable compaction cache namespace only. Never an admission or replay capability. */
+export function durableHandoffPrincipal(
+  principal: string, config: Pick<OcxConfig, "apiKeys">, salt: Uint8Array,
+): string | undefined {
+  if (salt.length < 16) return;
+  const credential = currentContextCredential(principal, config);
+  if (!credential) return;
+  return createHmac("sha256", salt)
+    .update("opencodex.compaction-handoff-principal.v1\0")
+    .update(JSON.stringify(credential)).digest("hex");
 }
 
 /**

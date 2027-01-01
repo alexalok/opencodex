@@ -31,7 +31,30 @@ physical identity. Google's durable signature bindings retain their own identity
 
 Account retention is experimental forwarding permission, not evidence that the backend accepts or reuses another caller's reasoning. `src/server/responses/account-change-state.ts` continues removing account-bound continuation references and foreign reasoning item ids; uploaded-file refusal stays independent. Opaque-blob rejection recovery and its rejection memo override retention. When retention actually kept ciphertext across a change, `src/server/responses/passthrough-dispatch.ts` also inspects the zero-output stream prelude, so a refusal ChatGPT sends inside a 200 stream (a Codex WebSocket `error` frame or `response.failed`) takes the same single sanitized rebuild as an HTTP 4xx refusal. Previously stripped ciphertext is never restored in a later recovery leg. Claude-native per-blob replay tags remain authoritative: retention never permits a blob whose durable endpoint or generation-bearing credential fails its tag check.
 
-Only reasoning `encrypted_content` is covered. On ordinary Responses turns, the separate native compaction flag replaces opaque compaction items with a note on any known serving identity change, including a model-only change. With matching or unresolved provenance, and no other request-wide cleanup (a remembered opaque-blob rejection, its recovery retry, an account-change cleanup that removes continuation state, or a compaction or hard-lock fallback outside the credential domain), the destination capability governs whether opaque compaction items are forwarded. Direct native `/v1/responses/compact` follows its own compaction rules. API-key providers, arbitrary forward aliases and translated destinations receive no new reasoning retention permission. The configuration and management surface is described above.
+Only reasoning `encrypted_content` is covered. By default on ordinary Responses turns, the separate native compaction flag replaces opaque compaction items with a note on any known serving identity change, including a model-only change. With matching or unresolved provenance, and no other request-wide cleanup (a remembered opaque-blob rejection, its recovery retry, an account-change cleanup that removes continuation state, or a compaction or hard-lock fallback outside the credential domain), the destination capability governs whether opaque compaction items are forwarded. Direct native `/v1/responses/compact` follows its own compaction rules. API-key providers, arbitrary forward aliases and translated destinations receive no new reasoning retention permission. The configuration and management surface is described above.
+
+## Compaction handoff
+
+With `compactionHandoff: true`, `src/server/responses/core-pipeline.ts` prepares the current checkpoint after routing.
+`src/adapters/openai-responses/passthrough.ts` sends native items to canonical ChatGPT first, regardless of account, model, compatibility tag or cached copy.
+Other destinations get a portable projection. The projection never changes the raw continuation history. A translated request uses the parser's normal checkpoint framing.
+When the summary replaces a short note, the proxy checks the expanded input against the target's limit before dispatch. A combo can skip a target that is too small. Compaction requests keep their admission exemption.
+Subsequent turns stay outside the summary. A new checkpoint in client input supersedes the old one because lookup uses only the item being replayed.
+
+Native compact and completed Responses output record the serving account and model for each native checkpoint.
+A provisional stream item becomes eligible only after completion. Named callers are isolated and keyless loopback uses one installation scope.
+A private SQLite record binds the caller and the exact opaque content by digest. See [local state](../overview.md) for limits.
+No matching source or no successful copy leaves the existing unavailable-summary note in place.
+A cache miss can issue a tool-free ChatGPT request containing only the original checkpoint and a summary instruction.
+ChatGPT can omit `Content-Type` on this streaming request. The handoff reader still requires a successful Responses stream terminal and a complete assistant answer. An explicit unsupported media type yields no copy.
+The source account is preferred. Only quota exhaustion can select one eligible alternate, subject to caller admission, model access, pause state and shared spend limits.
+Authorized requests can share a pending operation. The final reader leaving cancels it. A failed attempt is remembered only within the logical request.
+
+`src/server/responses/core-opaque-recovery.ts` examines the actual wire input before generic reasoning recovery.
+An explicit `compaction_model_incompatible` or a compaction-specific `invalid_encrypted_content` can repair one identified checkpoint before visible output.
+HTTP and stream preflight share the existing single replay guard. Portable compaction on ChatGPT also checks for an early rejection when the event stream has no `Content-Type`. Reasoning and tool cleanup remain independent.
+`src/server/responses/compact.ts` uses the same selection for native v1. It removes exact echoes of projected user messages from the replacement history.
+With the feature disabled, neither path records sources, consults the handoff cache or spends extra sends.
 
 ## Combo tool-loop continuation
 
